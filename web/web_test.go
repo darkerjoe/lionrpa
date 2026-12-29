@@ -11,8 +11,10 @@ package web
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,6 +74,13 @@ type fakePage struct {
 	url  string
 	html string
 
+	shadows       []string
+	shadowPage    *fakePage
+	shadowErr     error
+	screenshot    []byte
+	screenshotErr error
+	htmlErr       error
+
 	navigateErr error
 	clickErr    error
 	fillErr     error
@@ -81,7 +90,6 @@ type fakePage struct {
 	evalErr     error
 	evalResult  any
 	uploadErr   error
-	htmlErr     error
 	closeErr    error
 
 	closed     bool
@@ -153,6 +161,24 @@ func (p *fakePage) Upload(_ context.Context, selector string, files []string) er
 }
 
 func (p *fakePage) URL() string { return p.url }
+
+func (p *fakePage) Shadow(_ context.Context, selector string) (region, error) {
+	p.shadows = append(p.shadows, selector)
+	if p.shadowErr != nil {
+		return nil, p.shadowErr
+	}
+	if p.shadowPage != nil {
+		return p.shadowPage, nil
+	}
+	return p, nil
+}
+
+func (p *fakePage) Screenshot(context.Context) ([]byte, error) {
+	if p.screenshotErr != nil {
+		return nil, p.screenshotErr
+	}
+	return p.screenshot, nil
+}
 
 func (p *fakePage) HTML(context.Context) (string, error) {
 	if p.htmlErr != nil {
@@ -420,6 +446,60 @@ func TestPageActionErrorsAreReturned(t *testing.T) {
 			_ = session.Close()
 		})
 	}
+}
+
+func TestShadowScopeAndScreenshot(t *testing.T) {
+	inner := &fakePage{}
+	page := &fakePage{shadowPage: inner, screenshot: []byte("png-bytes")}
+	c := testChannel(t, &fakeBackend{page: page})
+	session, err := c.Open(context.Background(), channel.OpenOptions{})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := session.Execute(ctx, channel.Action{Name: ActionClick, Params: json.RawMessage(`{"selector":"#inside","shadow":"wujie-app"}`)}); err != nil {
+		t.Fatalf("shadow click: %v", err)
+	}
+	if len(page.shadows) != 1 || page.shadows[0] != "wujie-app" {
+		t.Fatalf("shadow selectors = %#v", page.shadows)
+	}
+	if len(inner.clicks) != 1 || inner.clicks[0] != "#inside" {
+		t.Fatalf("inner clicks = %#v", inner.clicks)
+	}
+	if len(page.clicks) != 0 {
+		t.Fatalf("page clicks = %#v", page.clicks)
+	}
+	obs, err := session.Observe(ctx, channel.Query{Name: QueryScreenshot})
+	if err != nil {
+		t.Fatalf("screenshot: %v", err)
+	}
+	if len(obs.Evidence) != 1 || obs.Evidence[0].MediaType != "image/png" || !strings.HasPrefix(obs.Evidence[0].URI, "data:image/png;base64,") {
+		t.Fatalf("screenshot evidence = %#v", obs.Evidence)
+	}
+	encoded := strings.TrimPrefix(obs.Evidence[0].URI, "data:image/png;base64,")
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || string(decoded) != "png-bytes" {
+		t.Fatalf("decoded screenshot = %q, err=%v", decoded, err)
+	}
+	_ = session.Close()
+}
+
+func TestShadowAndScreenshotErrorsAreReturned(t *testing.T) {
+	boom := errors.New("boom")
+	page := &fakePage{shadowErr: boom, screenshotErr: boom}
+	c := testChannel(t, &fakeBackend{page: page})
+	session, err := c.Open(context.Background(), channel.OpenOptions{})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := session.Execute(ctx, channel.Action{Name: ActionClick, Params: json.RawMessage(`{"selector":"#x","shadow":"host"}`)}); !errors.Is(err, boom) {
+		t.Fatalf("shadow error = %v", err)
+	}
+	if _, err := session.Observe(ctx, channel.Query{Name: QueryScreenshot}); !errors.Is(err, boom) {
+		t.Fatalf("screenshot error = %v", err)
+	}
+	_ = session.Close()
 }
 
 func TestBrowserPageCloseWithNoLease(t *testing.T) {

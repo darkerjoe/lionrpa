@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo-modules/browser"
+	browserworkflow "github.com/darkerjoe/liongo-modules/browser/workflow"
 )
 
 // backend owns browser worker/context/page creation for one Web session.
@@ -24,10 +25,9 @@ type backend interface {
 	Open(ctx context.Context, profile string) (page, error)
 }
 
-// page is the browser operation subset exposed to RPA workflows through the
-// generic Web channel action/query vocabulary.
-type page interface {
-	Navigate(ctx context.Context, url string) error
+// region is the browser operation subset available on a page, frame, or shadow
+// root.
+type region interface {
 	Click(ctx context.Context, selector string) error
 	Fill(ctx context.Context, selector, value string) error
 	Type(ctx context.Context, selector, text string) error
@@ -35,8 +35,17 @@ type page interface {
 	WaitVisible(ctx context.Context, selector string, timeout time.Duration) error
 	Eval(ctx context.Context, expression string, args ...any) (any, error)
 	Upload(ctx context.Context, selector string, files []string) error
-	URL() string
 	HTML(ctx context.Context) (string, error)
+	Screenshot(ctx context.Context) ([]byte, error)
+}
+
+// page is the browser page subset exposed to RPA workflows through the generic
+// Web channel action/query vocabulary.
+type page interface {
+	region
+	Navigate(ctx context.Context, url string) error
+	URL() string
+	Shadow(ctx context.Context, selector string) (region, error)
 	Close() error
 }
 
@@ -80,6 +89,18 @@ type browserPage struct {
 
 	closeOnce sync.Once
 	closeErr  error
+}
+
+type browserRegion struct {
+	browserworkflow.Region
+}
+
+func (p *browserPage) Shadow(ctx context.Context, selector string) (region, error) {
+	r, err := p.Page.Shadow(ctx, selector)
+	if err != nil {
+		return nil, err
+	}
+	return browserRegion{Region: r}, nil
 }
 
 func (p *browserPage) Close() error {

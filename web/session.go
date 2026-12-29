@@ -12,6 +12,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -25,7 +26,7 @@ import (
 const (
 	// ActionNavigate navigates the current page. Params: {"url": string}.
 	ActionNavigate = "navigate"
-	// ActionClick clicks an element. Params: {"selector": string}.
+	// ActionClick clicks an element. Params: {"selector": string, "shadow": string}.
 	ActionClick = "click"
 	// ActionFill sets an input value. Params: {"selector": string, "value": string}.
 	ActionFill = "fill"
@@ -47,6 +48,8 @@ const (
 	QueryURL = "url"
 	// QueryHTML returns the current page HTML as a JSON string.
 	QueryHTML = "html"
+	// QueryScreenshot returns a screenshot as an Evidence data URI.
+	QueryScreenshot = "screenshot"
 )
 
 // Session is one Web page leased through the Channel SPI.
@@ -96,7 +99,11 @@ func (s *Session) Execute(ctx context.Context, action channel.Action) (channel.O
 		if params.Selector == "" {
 			return channel.Observation{}, required("selector")
 		}
-		if err := s.page.Click(ctx, params.Selector); err != nil {
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		if err := target.Click(ctx, params.Selector); err != nil {
 			return channel.Observation{}, err
 		}
 		return channel.Observation{}, nil
@@ -108,7 +115,11 @@ func (s *Session) Execute(ctx context.Context, action channel.Action) (channel.O
 		if params.Selector == "" {
 			return channel.Observation{}, required("selector")
 		}
-		if err := s.page.Fill(ctx, params.Selector, params.Value); err != nil {
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		if err := target.Fill(ctx, params.Selector, params.Value); err != nil {
 			return channel.Observation{}, err
 		}
 		return channel.Observation{}, nil
@@ -120,7 +131,11 @@ func (s *Session) Execute(ctx context.Context, action channel.Action) (channel.O
 		if params.Selector == "" {
 			return channel.Observation{}, required("selector")
 		}
-		if err := s.page.Type(ctx, params.Selector, params.Text); err != nil {
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		if err := target.Type(ctx, params.Selector, params.Text); err != nil {
 			return channel.Observation{}, err
 		}
 		return channel.Observation{}, nil
@@ -135,7 +150,11 @@ func (s *Session) Execute(ctx context.Context, action channel.Action) (channel.O
 		if params.Key == "" {
 			return channel.Observation{}, required("key")
 		}
-		if err := s.page.Press(ctx, params.Selector, params.Key); err != nil {
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		if err := target.Press(ctx, params.Selector, params.Key); err != nil {
 			return channel.Observation{}, err
 		}
 		return channel.Observation{}, nil
@@ -155,7 +174,11 @@ func (s *Session) Execute(ctx context.Context, action channel.Action) (channel.O
 			}
 			timeout = parsed
 		}
-		if err := s.page.WaitVisible(ctx, params.Selector, timeout); err != nil {
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		if err := target.WaitVisible(ctx, params.Selector, timeout); err != nil {
 			return channel.Observation{}, err
 		}
 		return channel.Observation{}, nil
@@ -167,7 +190,11 @@ func (s *Session) Execute(ctx context.Context, action channel.Action) (channel.O
 		if params.Expression == "" {
 			return channel.Observation{}, required("expression")
 		}
-		value, err := s.page.Eval(ctx, params.Expression, params.Args...)
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		value, err := target.Eval(ctx, params.Expression, params.Args...)
 		if err != nil {
 			return channel.Observation{}, err
 		}
@@ -187,7 +214,11 @@ func (s *Session) Execute(ctx context.Context, action channel.Action) (channel.O
 		if len(params.Files) == 0 {
 			return channel.Observation{}, required("files")
 		}
-		if err := s.page.Upload(ctx, params.Selector, params.Files); err != nil {
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		if err := target.Upload(ctx, params.Selector, params.Files); err != nil {
 			return channel.Observation{}, err
 		}
 		return channel.Observation{}, nil
@@ -212,7 +243,15 @@ func (s *Session) Observe(ctx context.Context, query channel.Query) (channel.Obs
 		}
 		return channel.Observation{Data: data}, nil
 	case QueryHTML:
-		html, err := s.page.HTML(ctx)
+		var params scopeParams
+		if err := decodeParams(query.Params, &params); err != nil {
+			return channel.Observation{}, err
+		}
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		html, err := target.HTML(ctx)
 		if err != nil {
 			return channel.Observation{}, err
 		}
@@ -221,9 +260,35 @@ func (s *Session) Observe(ctx context.Context, query channel.Query) (channel.Obs
 			return channel.Observation{}, err
 		}
 		return channel.Observation{Data: data}, nil
+	case QueryScreenshot:
+		var params scopeParams
+		if err := decodeParams(query.Params, &params); err != nil {
+			return channel.Observation{}, err
+		}
+		target, err := s.scope(ctx, params.Shadow)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		image, err := target.Screenshot(ctx)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
+		return channel.Observation{Evidence: []channel.Evidence{{
+			Kind:      "screenshot",
+			MediaType: "image/png",
+			URI:       uri,
+		}}}, nil
 	default:
 		return channel.Observation{}, fmt.Errorf("%w: %w: %q", channel.ErrInvalidAction, ErrUnsupportedAction, query.Name)
 	}
+}
+
+func (s *Session) scope(ctx context.Context, shadow string) (region, error) {
+	if shadow == "" {
+		return s.page, nil
+	}
+	return s.page.Shadow(ctx, shadow)
 }
 
 // Close closes the leased browser page. Close is idempotent.
@@ -246,36 +311,47 @@ type navigateParams struct {
 
 type clickParams struct {
 	Selector string `json:"selector"`
+	Shadow   string `json:"shadow"`
 }
 
 type fillParams struct {
 	Selector string `json:"selector"`
 	Value    string `json:"value"`
+	Shadow   string `json:"shadow"`
 }
 
 type typeParams struct {
 	Selector string `json:"selector"`
 	Text     string `json:"text"`
+	Shadow   string `json:"shadow"`
 }
 
 type pressParams struct {
 	Selector string `json:"selector"`
 	Key      string `json:"key"`
+	Shadow   string `json:"shadow"`
 }
 
 type waitVisibleParams struct {
 	Selector string `json:"selector"`
 	Timeout  string `json:"timeout"`
+	Shadow   string `json:"shadow"`
 }
 
 type evalParams struct {
 	Expression string `json:"expression"`
 	Args       []any  `json:"args"`
+	Shadow     string `json:"shadow"`
 }
 
 type uploadParams struct {
 	Selector string   `json:"selector"`
 	Files    []string `json:"files"`
+	Shadow   string   `json:"shadow"`
+}
+
+type scopeParams struct {
+	Shadow string `json:"shadow"`
 }
 
 func decodeParams(raw json.RawMessage, dest any) error {

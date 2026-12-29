@@ -62,7 +62,12 @@ func TestBrowserIntegration(t *testing.T) {
 	}
 	html := `<!doctype html><html><body>
 <input id="q"><button id="go" onclick="document.getElementById('out').textContent=document.getElementById('q').value">go</button>
-<div id="out"></div></body></html>`
+<div id="out"></div><div id="shadow-host"></div>
+<script>
+const host = document.getElementById('shadow-host');
+const root = host.attachShadow({mode: 'open'});
+root.innerHTML = '<input id="inner">';
+</script></body></html>`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(html))
@@ -125,6 +130,24 @@ func TestBrowserIntegration(t *testing.T) {
 	var gotHTML string
 	if err := json.Unmarshal(htmlObs.Data, &gotHTML); err != nil || !strings.Contains(gotHTML, `id="out"`) {
 		t.Fatalf("html observation invalid: %s err=%v", htmlObs.Data, err)
+	}
+	if _, err := session.Execute(ctx, channel.Action{Name: ActionFill, Params: json.RawMessage(`{"selector":"#inner","value":"shadowed","shadow":"#shadow-host"}`)}); err != nil {
+		t.Fatalf("shadow fill: %v", err)
+	}
+	shadowObs, err := session.Execute(ctx, channel.Action{Name: ActionEval, Params: json.RawMessage(`{"expression":"this.querySelector('#inner').value","shadow":"#shadow-host"}`)})
+	if err != nil {
+		t.Fatalf("shadow eval: %v", err)
+	}
+	var shadowValue string
+	if err := json.Unmarshal(shadowObs.Data, &shadowValue); err != nil || shadowValue != "shadowed" {
+		t.Fatalf("shadow eval result = %s, err=%v", shadowObs.Data, err)
+	}
+	screenshotObs, err := session.Observe(ctx, channel.Query{Name: QueryScreenshot})
+	if err != nil {
+		t.Fatalf("screenshot: %v", err)
+	}
+	if len(screenshotObs.Evidence) != 1 || screenshotObs.Evidence[0].MediaType != "image/png" || !strings.HasPrefix(screenshotObs.Evidence[0].URI, "data:image/png;base64,") {
+		t.Fatalf("screenshot evidence invalid: %#v", screenshotObs.Evidence)
 	}
 	urlObs, err := session.Observe(ctx, channel.Query{Name: QueryURL})
 	if err != nil {
