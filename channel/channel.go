@@ -24,9 +24,12 @@ import (
 type Kind string
 
 const (
-	KindWeb     Kind = "web"
+	// KindWeb is a Web browser channel.
+	KindWeb Kind = "web"
+	// KindDesktop is a desktop GUI channel.
 	KindDesktop Kind = "desktop"
-	KindApp     Kind = "app"
+	// KindApp is a mobile application channel.
+	KindApp Kind = "app"
 )
 
 // Capability is a declared channel capability, such as "browser.dom",
@@ -78,16 +81,22 @@ type Observation struct {
 
 // Channel is one execution transport available to the RPA core.
 type Channel interface {
+	// Descriptor returns the stable channel identity and declared capabilities.
 	Descriptor() Descriptor
+	// Open leases a session for the target/profile hints in options.
 	Open(ctx context.Context, options OpenOptions) (Session, error)
 }
 
 // Session is one leased execution session on a channel. Implementations must
 // make Close idempotent and must respect ctx cancellation on Execute/Observe.
 type Session interface {
+	// ID returns the session identifier for logs and evidence.
 	ID() string
+	// Execute runs one channel-specific action.
 	Execute(ctx context.Context, action Action) (Observation, error)
+	// Observe performs one channel-specific observation.
 	Observe(ctx context.Context, query Query) (Observation, error)
+	// Close releases the session; it must be idempotent.
 	Close() error
 }
 

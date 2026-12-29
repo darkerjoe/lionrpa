@@ -20,11 +20,16 @@ import (
 type Kind string
 
 const (
-	KindQRCode       Kind = "qrcode"
-	KindCaptcha      Kind = "captcha"
+	// KindQRCode asks a person to scan a QR code.
+	KindQRCode Kind = "qrcode"
+	// KindCaptcha asks a person to solve a verification challenge.
+	KindCaptcha Kind = "captcha"
+	// KindConfirmation asks a person to approve or reject an action.
 	KindConfirmation Kind = "confirmation"
-	KindInput        Kind = "input"
-	KindOther        Kind = "other"
+	// KindInput asks a person to provide one or more fields.
+	KindInput Kind = "input"
+	// KindOther represents a channel-specific human interaction.
+	KindOther Kind = "other"
 )
 
 // Request describes one human interaction request.

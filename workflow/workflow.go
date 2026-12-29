@@ -25,20 +25,28 @@ import (
 type Status string
 
 const (
-	StatusSucceeded  Status = "succeeded"
-	StatusFailed     Status = "failed"
-	StatusRetryable  Status = "retryable"
+	// StatusSucceeded means the workflow completed its run.
+	StatusSucceeded Status = "succeeded"
+	// StatusFailed means the workflow failed and should not be retried blindly.
+	StatusFailed Status = "failed"
+	// StatusRetryable means the workflow can be retried under its retry policy.
+	StatusRetryable Status = "retryable"
+	// StatusNeedsHuman means the workflow requires human intervention.
 	StatusNeedsHuman Status = "needs_human"
-	StatusCancelled  Status = "cancelled"
+	// StatusCancelled means the workflow was cancelled.
+	StatusCancelled Status = "cancelled"
 )
 
 // RiskLevel is the declared risk level of a workflow.
 type RiskLevel string
 
 const (
-	RiskLow    RiskLevel = "low"
+	// RiskLow declares a low-risk workflow.
+	RiskLow RiskLevel = "low"
+	// RiskMedium declares a medium-risk workflow.
 	RiskMedium RiskLevel = "medium"
-	RiskHigh   RiskLevel = "high"
+	// RiskHigh declares a high-risk workflow.
+	RiskHigh RiskLevel = "high"
 )
 
 // Risk is a workflow's declared risk and required capabilities.
@@ -52,9 +60,12 @@ type Risk struct {
 type Maturity string
 
 const (
+	// MaturityExperimental marks a workflow that is not production-ready.
 	MaturityExperimental Maturity = "experimental"
-	MaturityStable       Maturity = "stable"
-	MaturityDeprecated   Maturity = "deprecated"
+	// MaturityStable marks a workflow approved for production use.
+	MaturityStable Maturity = "stable"
+	// MaturityDeprecated marks a workflow with a planned removal.
+	MaturityDeprecated Maturity = "deprecated"
 )
 
 // Result is the normalized result of a workflow run.
@@ -79,12 +90,19 @@ type Environment interface {
 // Workflow is a trusted, versioned automation flow. Platform-specific workflows
 // are maintained outside this repository.
 type Workflow interface {
+	// Name is the stable cross-version workflow identifier.
 	Name() string
+	// Version is the workflow's own semantic version.
 	Version() string
+	// Description explains the workflow to operators.
 	Description() string
+	// Maturity declares whether operators may rely on the workflow.
 	Maturity() Maturity
+	// Risk declares the risk and capabilities of the workflow.
 	Risk() Risk
+	// InputSchema is the JSON Schema for the workflow input.
 	InputSchema() json.RawMessage
+	// Run executes one workflow run.
 	Run(ctx context.Context, env Environment, input json.RawMessage) (Result, error)
 }
 
