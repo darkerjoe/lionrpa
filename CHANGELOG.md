@@ -4,6 +4,7 @@
 
 - 新增 Web Channel 子模块 `github.com/darkerjoe/lionrpa/web`，封装 Liongo browser；
 - Web 基础动作/查询、Shadow Root 作用域、截图查询、fake backend 单元测试、真实 Chrome 集成测试；
+- Linux x86_64 + Google Chrome stable 159 目标环境测试镜像定义与全量验证通过；
 - CI 增加 `web` 子模块检查；
 - 文档统一迁出代码仓库，改由 `C:\doc-workspace\lionrpa\` 作为权威文档入口；
 - 补充 fake 通道、human、workflow registry、engine 的负向与取消测试；

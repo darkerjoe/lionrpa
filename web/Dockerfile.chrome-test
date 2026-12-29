@@ -1,0 +1,13 @@
+# Target-environment test image: Linux x86_64 + Google Chrome stable.
+# Build from the RPA repository root:
+#   docker build -f web/Dockerfile.chrome-test -t lionrpa-web-chrome .
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/google-chrome.deb \
+    && apt-get install -y --no-install-recommends /tmp/google-chrome.deb \
+    && rm -f /tmp/google-chrome.deb \
+    && rm -rf /var/lib/apt/lists/*
