@@ -39,6 +39,13 @@ go test ./... -count=1 -race
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [docs/workflow-layout.md](docs/workflow-layout.md)
+- [docs/test-guide.md](docs/test-guide.md)
+- [docs/deployment.md](docs/deployment.md)
+- [docs/operations.md](docs/operations.md)
+- [docs/security.md](docs/security.md)
+- [docs/data-model.md](docs/data-model.md)
+- [docs/permissions.md](docs/permissions.md)
+- [docs/consumers.md](docs/consumers.md)
 - 文档中心：`C:\doc-workspace\lionrpa\README.md`
 
 ## 下一步
