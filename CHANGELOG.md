@@ -1,18 +1,17 @@
-# Changelog
+# 变更记录
 
-## Unreleased
+## 未发布
 
-- Added negative/cancellation tests for fake channels and coverage for human,
-  workflow registry and engine error paths.
-- Documented team baseline: usage, config, compatibility, data changes,
-  permissions, data model, security and consumer integration.
-- Added dependency-boundary and static-security checks to CI.
+- 文档统一迁出代码仓库，改由 `C:\doc-workspace\lionrpa\` 作为权威文档入口；
+- 补充 fake 通道、human、workflow registry、engine 的负向与取消测试；
+- 核心总体覆盖率提升到约 95.3%；
+- CI 增加依赖边界检查和静态安全检查。
 
 ## 0.1.0 - 2026-12-30
 
-- Initialized LionRPA as an independent cross-channel RPA core.
-- Added channel-neutral Channel/Session/Action/Query/Observation SPI.
-- Added human intervention request/handler layer.
-- Added workflow contract, metadata, and explicit registry.
-- Added minimal engine with session lifecycle cleanup.
-- Added deterministic fake Web/Desktop/APP channels and cross-channel tests.
+- 初始化独立 LionRPA core；
+- 增加通道无关的 Channel/Session/Action/Query/Observation SPI；
+- 增加人工介入请求与 Handler；
+- 增加 workflow 契约、元数据与显式 Registry；
+- 增加最小 engine 与会话生命周期清理；
+- 增加 fake Web/Desktop/APP 通道与跨通道测试。
