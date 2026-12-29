@@ -5,6 +5,7 @@
 *.out
 coverage.out
 /coverage
+/web/coverage
 
 # Local workspace files (never committed)
 go.work

@@ -1,0 +1,121 @@
+// +----------------------------------------------------------------------
+// | LionRPA Web Channel
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Description: web/channel
+// +----------------------------------------------------------------------
+// Package web adapts the Liongo browser runtime to the RPA Channel SPI.
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync/atomic"
+
+	"github.com/darkerjoe/liongo-modules/browser"
+	"github.com/darkerjoe/lionrpa/channel"
+)
+
+const (
+	// DefaultName is the default channel descriptor name.
+	DefaultName = "web"
+)
+
+// Options configures a Web channel. The browser Manager is owned by the caller.
+type Options struct {
+	Name         string
+	Capabilities []channel.Capability
+}
+
+// Channel is the Web execution channel. It does not own the browser Manager;
+// the caller must close the Manager when the runtime stops.
+type Channel struct {
+	backend    backend
+	descriptor channel.Descriptor
+	nextID     atomic.Uint64
+}
+
+var (
+	// ErrInvalidConfig reports missing or invalid adapter configuration.
+	ErrInvalidConfig = errors.New("web: invalid configuration")
+	// ErrUnsupportedAction reports an action or query the Web adapter does not handle.
+	ErrUnsupportedAction = errors.New("web: unsupported action")
+	// ErrInvalidParams reports malformed or incomplete action/query parameters.
+	ErrInvalidParams = errors.New("web: invalid parameters")
+)
+
+var (
+	_ channel.Channel = (*Channel)(nil)
+	_ channel.Session = (*Session)(nil)
+)
+
+// New creates a Web channel backed by the provided browser Manager.
+func New(manager *browser.Manager, opts Options) (*Channel, error) {
+	if manager == nil {
+		return nil, fmt.Errorf("%w: browser manager is required", ErrInvalidConfig)
+	}
+	return newChannel(&browserBackend{manager: manager}, opts)
+}
+
+// newChannel is also used by tests with a fake backend.
+func newChannel(b backend, opts Options) (*Channel, error) {
+	if b == nil {
+		return nil, fmt.Errorf("%w: backend is required", ErrInvalidConfig)
+	}
+	name := opts.Name
+	if name == "" {
+		name = DefaultName
+	}
+	caps := opts.Capabilities
+	if len(caps) == 0 {
+		caps = []channel.Capability{"web.dom", "web.eval", "web.upload"}
+	}
+	return &Channel{
+		backend: b,
+		descriptor: channel.Descriptor{
+			Name:         name,
+			Kind:         channel.KindWeb,
+			Capabilities: append([]channel.Capability(nil), caps...),
+		},
+	}, nil
+}
+
+// Descriptor returns the channel descriptor.
+func (c *Channel) Descriptor() channel.Descriptor {
+	if c == nil {
+		return channel.Descriptor{}
+	}
+	desc := c.descriptor
+	desc.Capabilities = append([]channel.Capability(nil), desc.Capabilities...)
+	return desc
+}
+
+// Open opens one browser context and page. Target, when non-empty, is a URL to
+// navigate to; Profile selects the persistent browser profile.
+func (c *Channel) Open(ctx context.Context, options channel.OpenOptions) (channel.Session, error) {
+	if c == nil || c.backend == nil {
+		return nil, fmt.Errorf("%w: channel is not initialized", channel.ErrInvalidChannel)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	p, err := c.backend.Open(ctx, options.Profile)
+	if err != nil {
+		return nil, fmt.Errorf("web: open browser session: %w", err)
+	}
+	if options.Target != "" {
+		if err := p.Navigate(ctx, options.Target); err != nil {
+			closeErr := p.Close()
+			return nil, errors.Join(fmt.Errorf("web: navigate target: %w", err), closeErr)
+		}
+	}
+	id := fmt.Sprintf("%s-%d", c.descriptor.Name, c.nextID.Add(1))
+	return &Session{id: id, page: p}, nil
+}

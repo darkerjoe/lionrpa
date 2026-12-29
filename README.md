@@ -15,7 +15,10 @@ human/         人工介入请求与 Handler
 workflow/      工作流契约、元数据、显式 Registry
 engine/        最小执行器：运行工作流、管理通道会话
 channeltest/   测试用 fake 通道（Web/Desktop/APP）
+web/           独立子模块：Liongo browser 的 Web Channel 适配器
 ```
+
+根 module 不依赖 browser；只有 `web/` 子模块依赖 browser。
 
 依赖方向：`engine -> workflow/channel/human`；core 不依赖 browser、桌面或移动适配器。
 
@@ -27,6 +30,11 @@ $env:GOWORK = "off"
 go test ./... -count=1
 go test ./... -count=1 -race
 go vet ./...
+
+cd C:\ws-lionrpa\web
+$env:GOWORK = "off"
+go test ./... -count=1
+go test ./... -count=1 -race
 ```
 
 ## 相关仓库
