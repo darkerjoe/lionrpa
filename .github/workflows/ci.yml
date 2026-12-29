@@ -28,6 +28,12 @@ jobs:
         run: go build ./...
       - name: Test with race and coverage
         run: go test ./... -count=1 -race -covermode=atomic -coverprofile=coverage.out
+      - name: Dependency boundary
+        run: |
+          if grep -R "liongo-modules/browser" --include="*.go" .; then
+            echo "RPA core must not import a concrete browser adapter"
+            exit 1
+          fi
 
   security:
     runs-on: ubuntu-latest
@@ -39,3 +45,5 @@ jobs:
           cache: true
       - name: Vulnerability check
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: Static security check
+        run: go run github.com/securego/gosec/v2/cmd/gosec@latest -quiet ./...

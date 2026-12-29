@@ -75,6 +75,33 @@ func (missingChannelWorkflow) Run(ctx context.Context, env workflow.Environment,
 	return workflow.Result{Status: workflow.StatusFailed}, err
 }
 
+type invalidWorkflow struct {
+	crossChannelWorkflow
+}
+
+func (invalidWorkflow) Name() string { return "example.invalid" }
+func (invalidWorkflow) InputSchema() json.RawMessage {
+	return json.RawMessage(`{broken`)
+}
+
+var errWorkflowFailed = errors.New("test workflow failed")
+
+type failingWorkflow struct {
+	crossChannelWorkflow
+}
+
+func (failingWorkflow) Name() string { return "example.failing" }
+func (failingWorkflow) Run(ctx context.Context, env workflow.Environment, _ json.RawMessage) (workflow.Result, error) {
+	desktop, err := env.Open(ctx, "desktop", channel.OpenOptions{})
+	if err != nil {
+		return workflow.Result{Status: workflow.StatusFailed}, err
+	}
+	if _, err := desktop.Execute(ctx, channel.Action{Name: "fail"}); err != nil {
+		return workflow.Result{Status: workflow.StatusFailed}, err
+	}
+	return workflow.Result{Status: workflow.StatusFailed}, errWorkflowFailed
+}
+
 type humanWorkflow struct {
 	crossChannelWorkflow
 }
@@ -203,5 +230,58 @@ func TestUnknownWorkflowIsReported(t *testing.T) {
 	_, err := eng.Run(context.Background(), "missing", nil)
 	if !errors.Is(err, workflow.ErrWorkflowNotFound) {
 		t.Fatalf("Run error = %v, want workflow.ErrWorkflowNotFound", err)
+	}
+}
+
+func TestNewRejectsInvalidChannels(t *testing.T) {
+	cases := [][]channel.Channel{
+		{nil},
+		{channeltest.NewChannel("", channel.KindWeb)},
+		{channeltest.NewChannel("web", "")},
+	}
+	for _, channels := range cases {
+		if _, err := engine.New(engine.Options{Channels: channels}); !errors.Is(err, engine.ErrInvalidEngine) {
+			t.Fatalf("New(%#v) error = %v, want ErrInvalidEngine", channels, err)
+		}
+	}
+}
+
+func TestNewRejectsInvalidWorkflow(t *testing.T) {
+	bad := invalidWorkflow{}
+	_, err := engine.New(engine.Options{Workflows: []workflow.Workflow{bad}})
+	if !errors.Is(err, engine.ErrInvalidEngine) || !errors.Is(err, workflow.ErrInvalidWorkflow) {
+		t.Fatalf("New error = %v, want ErrInvalidEngine and workflow.ErrInvalidWorkflow", err)
+	}
+}
+
+func TestNilEngineRunIsRejected(t *testing.T) {
+	var eng *engine.Engine
+	_, err := eng.Run(context.Background(), "anything", nil)
+	if !errors.Is(err, engine.ErrInvalidEngine) {
+		t.Fatalf("Run error = %v, want ErrInvalidEngine", err)
+	}
+}
+
+func TestNilContextUsesBackground(t *testing.T) {
+	eng, _, app, web := newFakeEngine(t, crossChannelWorkflow{})
+	if _, err := eng.Run(nil, "example.cross-channel", nil); err != nil {
+		t.Fatalf("Run with nil context: %v", err)
+	}
+	if app.OpenCount() != 1 || web.OpenCount() != 1 {
+		t.Fatal("workflow did not run with a background context")
+	}
+}
+
+func TestSessionsAreClosedWhenWorkflowFails(t *testing.T) {
+	eng, desktop, app, web := newFakeEngine(t, failingWorkflow{})
+	_, err := eng.Run(context.Background(), "example.failing", nil)
+	if !errors.Is(err, errWorkflowFailed) {
+		t.Fatalf("Run error = %v, want errWorkflowFailed", err)
+	}
+	if desktop.OpenCount() != 1 || desktop.ClosedCount() != 1 {
+		t.Fatalf("desktop sessions open/closed = %d/%d", desktop.OpenCount(), desktop.ClosedCount())
+	}
+	if app.OpenCount() != 0 || web.OpenCount() != 0 {
+		t.Fatalf("unexpected sessions: app=%d web=%d", app.OpenCount(), web.OpenCount())
 	}
 }

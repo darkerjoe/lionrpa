@@ -66,7 +66,7 @@ func New(opts Options) (*Engine, error) {
 	registry := workflow.NewRegistry()
 	for _, w := range opts.Workflows {
 		if err := registry.Register(w); err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrInvalidEngine, err)
+			return nil, fmt.Errorf("%w: %w", ErrInvalidEngine, err)
 		}
 	}
 	return &Engine{channels: channels, workflows: registry, human: opts.Human}, nil
