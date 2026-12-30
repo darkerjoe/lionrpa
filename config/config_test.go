@@ -35,7 +35,13 @@ const validJSON = `{
   "keeper": {
     "workflow": "wechat.videos.login",
     "interval": "6h",
-    "max_jitter": "30m"
+    "max_jitter": "30m",
+    "max_backoff": "24h",
+    "alert_after": 3
+  },
+  "api": {
+    "listen": "127.0.0.1:8090",
+    "consumer_id": "dayushijie"
   }
 }`
 
@@ -47,8 +53,12 @@ func TestLoadValidConfig(t *testing.T) {
 	if cfg.Account.StoreRoot != `C:\rpa-data` || cfg.Browser.MaxWorkers != 1 || cfg.Browser.IdleTimeout.Std() != 30*time.Second {
 		t.Fatalf("config = %+v", cfg)
 	}
-	if cfg.Keeper.Interval.Std() != 6*time.Hour || cfg.Keeper.MaxJitter.Std() != 30*time.Minute {
+	if cfg.Keeper.Interval.Std() != 6*time.Hour || cfg.Keeper.MaxJitter.Std() != 30*time.Minute ||
+		cfg.Keeper.MaxBackoff.Std() != 24*time.Hour || cfg.Keeper.AlertAfter != 3 {
 		t.Fatalf("keeper = %+v", cfg.Keeper)
+	}
+	if cfg.API.Listen != "127.0.0.1:8090" || cfg.API.ConsumerID != "dayushijie" {
+		t.Fatalf("api = %+v", cfg.API)
 	}
 	withBOM := append([]byte{0xEF, 0xBB, 0xBF}, []byte(validJSON)...)
 	if _, err := config.Load(withBOM); err != nil {
@@ -86,6 +96,9 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		{"negative workers", strings.Replace(validJSON, `"max_workers": 1`, `"max_workers": -1`, 1)},
 		{"keeper without interval", strings.Replace(validJSON, `"interval": "6h"`, `"interval": "0s"`, 1)},
 		{"keeper timing without workflow", strings.Replace(validJSON, `"workflow": "wechat.videos.login"`, `"workflow": ""`, 1)},
+		{"negative max backoff", strings.Replace(validJSON, `"max_backoff": "24h"`, `"max_backoff": "-1s"`, 1)},
+		{"negative alert after", strings.Replace(validJSON, `"alert_after": 3`, `"alert_after": -1`, 1)},
+		{"api incomplete", strings.Replace(validJSON, `"consumer_id": "dayushijie"`, `"consumer_id": ""`, 1)},
 		{"trailing value", validJSON + `{}`},
 	}
 	for _, tc := range cases {

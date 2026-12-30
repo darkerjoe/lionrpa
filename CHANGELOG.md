@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.6.0 - 2026-12-30
+
+- 新增 `task` 文件任务队列：持久任务、租约、重试上限、运行时间、运行中恢复；
+- 新增 `task/worker` 通用 Worker：复用 engine 执行 workflow，处理成功/失败/重试/人工介入；
+- Account Keeper 新增持久 `next_check_at`/`check_failures`/`last_alert_at`、失败退避和 `OnAlert` 告警回调；
+- `config` 新增 `keeper.max_backoff`、`keeper.alert_after` 与 `api.listen`/`api.consumer_id`；
+- 账号文件存储新增调度与告警字段；不提供 HTTP API 本身。
+
 ## 0.5.1 - 2026-12-30
 
 - config 加载器接受 UTF-8 BOM；
