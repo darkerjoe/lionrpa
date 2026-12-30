@@ -44,11 +44,16 @@ type Descriptor struct {
 }
 
 // OpenOptions carries channel-neutral session selection hints. Adapters map
-// target/profile/labels to their own concrete resources.
+// target/account/profile/labels to their own concrete resources.
+//
+// AccountID identifies an execution account registered with the RPA runtime.
+// Production workflows use AccountID, not a raw browser Profile. Profile is
+// retained for low-level channel use and compatibility.
 type OpenOptions struct {
-	Target  string
-	Profile string
-	Labels  map[string]string
+	Target    string
+	AccountID string
+	Profile   string
+	Labels    map[string]string
 }
 
 // Action is a channel-specific command deliberately kept opaque to the core.

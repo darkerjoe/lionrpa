@@ -1,7 +1,10 @@
 # 变更记录
 
-## 未发布
+## 0.2.0 - 2026-12-30
 
+- 新增 `account` 包：文件账号注册表（os.Root 限域、随机 ID、原子写入、不保存 Cookie/二维码）；
+- `channel.OpenOptions` 新增 `AccountID`；workflow 使用账号 ID 而不是裸 Profile；
+- `web` 支持从账号注册表加载 browser.AccountManager，按账号串行租借，并验证 Profile 跨 Manager 重启持久化；
 - 新增 Web Channel 子模块 `github.com/darkerjoe/lionrpa/web`，封装 Liongo browser；
 - Web 基础动作/查询、Shadow Root 作用域、截图查询、fake backend 单元测试、真实 Chrome 集成测试；
 - Linux x86_64 + Google Chrome stable 159 目标环境测试镜像定义与全量验证通过；

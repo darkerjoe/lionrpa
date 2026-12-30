@@ -66,26 +66,31 @@ func (b *browserBackend) Open(ctx context.Context, profile string) (page, error)
 		b.manager.Release(worker)
 		return nil, fmt.Errorf("create browser context: %w", err)
 	}
-	page, err := browserContext.NewPage(ctx)
+	bp, err := browserContext.NewPage(ctx)
 	if err != nil {
 		_ = browserContext.Close()
 		b.manager.Release(worker)
 		return nil, fmt.Errorf("create browser page: %w", err)
 	}
 	return &browserPage{
-		Page:    page,
-		manager: b.manager,
-		worker:  worker,
-		context: browserContext,
+		Page: bp,
+		cleanup: func() error {
+			var errs []error
+			if err := browserContext.Close(); err != nil && !errors.Is(err, browser.ErrClosed) {
+				errs = append(errs, fmt.Errorf("close browser context: %w", err))
+			}
+			b.manager.Release(worker)
+			return errors.Join(errs...)
+		},
 	}, nil
 }
 
+// browserPage wraps a browser page and owns exactly one cleanup action. The
+// cleanup may release a worker lease or an account lease.
 type browserPage struct {
 	*browser.Page
 
-	manager *browser.Manager
-	worker  *browser.Worker
-	context *browser.Context
+	cleanup func() error
 
 	closeOnce sync.Once
 	closeErr  error
@@ -111,17 +116,13 @@ func (p *browserPage) Close() error {
 				errs = append(errs, fmt.Errorf("close browser page: %w", err))
 			}
 		}
-		if p.context != nil {
-			if err := p.context.Close(); err != nil && !errors.Is(err, browser.ErrClosed) {
-				errs = append(errs, fmt.Errorf("close browser context: %w", err))
+		if p.cleanup != nil {
+			if err := p.cleanup(); err != nil {
+				errs = append(errs, err)
 			}
 		}
-		if p.manager != nil && p.worker != nil {
-			p.manager.Release(p.worker)
-		}
-		p.worker = nil
-		p.context = nil
 		p.Page = nil
+		p.cleanup = nil
 		p.closeErr = errors.Join(errs...)
 	})
 	return p.closeErr

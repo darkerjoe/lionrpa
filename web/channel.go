@@ -29,12 +29,17 @@ const (
 type Options struct {
 	Name         string
 	Capabilities []channel.Capability
+	// Accounts enables account-ID based opening through browser.AccountManager.
+	// When set, production workflows pass OpenOptions.AccountID and the channel
+	// acquires a per-account exclusive session.
+	Accounts *browser.AccountManager
 }
 
 // Channel is the Web execution channel. It does not own the browser Manager;
 // the caller must close the Manager when the runtime stops.
 type Channel struct {
 	backend    backend
+	accounts   *browser.AccountManager
 	descriptor channel.Descriptor
 	nextID     atomic.Uint64
 }
@@ -75,7 +80,8 @@ func newChannel(b backend, opts Options) (*Channel, error) {
 		caps = []channel.Capability{"web.dom", "web.eval", "web.upload"}
 	}
 	return &Channel{
-		backend: b,
+		backend:  b,
+		accounts: opts.Accounts,
 		descriptor: channel.Descriptor{
 			Name:         name,
 			Kind:         channel.KindWeb,
@@ -95,7 +101,9 @@ func (c *Channel) Descriptor() channel.Descriptor {
 }
 
 // Open opens one browser context and page. Target, when non-empty, is a URL to
-// navigate to; Profile selects the persistent browser profile.
+// navigate to. When Accounts is configured, AccountID must be supplied and
+// identifies a registered execution account. Otherwise Profile selects a
+// low-level persistent browser profile.
 func (c *Channel) Open(ctx context.Context, options channel.OpenOptions) (channel.Session, error) {
 	if c == nil || c.backend == nil {
 		return nil, fmt.Errorf("%w: channel is not initialized", channel.ErrInvalidChannel)
@@ -106,9 +114,37 @@ func (c *Channel) Open(ctx context.Context, options channel.OpenOptions) (channe
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	p, err := c.backend.Open(ctx, options.Profile)
-	if err != nil {
-		return nil, fmt.Errorf("web: open browser session: %w", err)
+	var p page
+	var err error
+	switch {
+	case c.accounts != nil:
+		if options.AccountID == "" {
+			return nil, fmt.Errorf("%w: account_id is required when accounts are enabled", ErrInvalidParams)
+		}
+		if options.Profile != "" {
+			return nil, fmt.Errorf("%w: profile must not be supplied with account_id", ErrInvalidParams)
+		}
+		accountSession, acquireErr := c.accounts.Acquire(ctx, options.AccountID)
+		if acquireErr != nil {
+			return nil, fmt.Errorf("web: acquire account: %w", acquireErr)
+		}
+		bp, pageErr := accountSession.NewPage(ctx)
+		if pageErr != nil {
+			_ = accountSession.Close()
+			return nil, fmt.Errorf("web: create account page: %w", pageErr)
+		}
+		p = &browserPage{
+			Page:    bp,
+			cleanup: accountSession.Close,
+		}
+	default:
+		if options.AccountID != "" {
+			return nil, fmt.Errorf("%w: account_id provided but account mode is not configured", ErrInvalidParams)
+		}
+		p, err = c.backend.Open(ctx, options.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("web: open browser session: %w", err)
+		}
 	}
 	if options.Target != "" {
 		if err := p.Navigate(ctx, options.Target); err != nil {
