@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo-modules/browser"
+	browserworkflow "github.com/darkerjoe/liongo-modules/browser/workflow"
 	"github.com/darkerjoe/lionrpa/channel"
 )
 
@@ -70,6 +71,12 @@ type fakePage struct {
 	waits     []waitCall
 	evals     []evalCall
 	uploads   []uploadCall
+
+	cookies      []browserworkflow.Cookie
+	cookieURL    []string
+	setCookies   []browserworkflow.Cookie
+	cookiesErr   error
+	setCookieErr error
 
 	url  string
 	html string
@@ -157,6 +164,22 @@ func (p *fakePage) Upload(_ context.Context, selector string, files []string) er
 		return p.uploadErr
 	}
 	p.uploads = append(p.uploads, uploadCall{selector: selector, files: files})
+	return nil
+}
+
+func (p *fakePage) Cookies(_ context.Context, urls []string) ([]browserworkflow.Cookie, error) {
+	if p.cookiesErr != nil {
+		return nil, p.cookiesErr
+	}
+	p.cookieURL = append([]string(nil), urls...)
+	return append([]browserworkflow.Cookie(nil), p.cookies...), nil
+}
+
+func (p *fakePage) SetCookies(_ context.Context, cookies []browserworkflow.Cookie) error {
+	if p.setCookieErr != nil {
+		return p.setCookieErr
+	}
+	p.setCookies = append([]browserworkflow.Cookie(nil), cookies...)
 	return nil
 }
 
@@ -328,6 +351,25 @@ func TestActionsMapToBrowserPage(t *testing.T) {
 	}
 	if _, err := session.Execute(ctx, channel.Action{Name: ActionUpload, Params: json.RawMessage(`{"selector":"#file","files":["a.txt"]}`)}); err != nil {
 		t.Fatal(err)
+	}
+	backend.page.cookies = []browserworkflow.Cookie{{Name: "sid", Value: "sensitive-cookie-value"}}
+	cookieObs, err := session.Execute(ctx, channel.Action{
+		Name:   ActionPersistCookies,
+		Params: json.RawMessage(`{"urls":["https://page.test"],"ttl":"24h"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(cookieObs.Data), "sensitive-cookie-value") {
+		t.Fatalf("persist-cookies observation leaked cookie data: %s", cookieObs.Data)
+	}
+	if len(backend.page.setCookies) != 1 || backend.page.setCookies[0].Name != "sid" ||
+		backend.page.setCookies[0].Value != "sensitive-cookie-value" ||
+		backend.page.setCookies[0].Expires.Before(time.Now().Add(23*time.Hour)) {
+		t.Fatalf("set cookies = %#v", backend.page.setCookies)
+	}
+	if len(backend.page.cookieURL) != 1 || backend.page.cookieURL[0] != "https://page.test" {
+		t.Fatalf("cookie urls = %#v", backend.page.cookieURL)
 	}
 
 	p := backend.page

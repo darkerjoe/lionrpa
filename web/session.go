@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	browserworkflow "github.com/darkerjoe/liongo-modules/browser/workflow"
 	"github.com/darkerjoe/lionrpa/channel"
 )
 
@@ -40,6 +41,10 @@ const (
 	ActionEval = "eval"
 	// ActionUpload selects files for an input. Params: {"selector": string, "files": []string}.
 	ActionUpload = "upload"
+	// ActionPersistCookies extends cookie expiry for the current origin so a
+	// persistent browser profile keeps login cookies after Chrome closes.
+	// Params: {"urls": []string, "ttl": string}; cookie values are never exposed.
+	ActionPersistCookies = "persist-cookies"
 )
 
 // Supported query names.
@@ -222,6 +227,39 @@ func (s *Session) Execute(ctx context.Context, action channel.Action) (channel.O
 			return channel.Observation{}, err
 		}
 		return channel.Observation{}, nil
+	case ActionPersistCookies:
+		var params persistCookiesParams
+		if err := decodeParams(action.Params, &params); err != nil {
+			return channel.Observation{}, err
+		}
+		ttl := params.TTL
+		if ttl == "" {
+			ttl = "168h"
+		}
+		parsedTTL, err := time.ParseDuration(ttl)
+		if err != nil || parsedTTL <= 0 {
+			return channel.Observation{}, fmt.Errorf("%w: ttl must be a positive duration", ErrInvalidParams)
+		}
+		cookiePage, ok := s.page.(cookiePage)
+		if !ok {
+			return channel.Observation{}, fmt.Errorf("%w: %w: %q", channel.ErrInvalidAction, ErrUnsupportedAction, action.Name)
+		}
+		cookies, err := cookiePage.Cookies(ctx, params.URLs)
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		expires := time.Now().Add(parsedTTL)
+		for i := range cookies {
+			cookies[i].Expires = expires
+		}
+		if err := cookiePage.SetCookies(ctx, cookies); err != nil {
+			return channel.Observation{}, err
+		}
+		data, err := json.Marshal(map[string]int{"persisted": len(cookies)})
+		if err != nil {
+			return channel.Observation{}, err
+		}
+		return channel.Observation{Data: data}, nil
 	default:
 		return channel.Observation{}, fmt.Errorf("%w: %w: %q", channel.ErrInvalidAction, ErrUnsupportedAction, action.Name)
 	}
@@ -352,6 +390,18 @@ type uploadParams struct {
 
 type scopeParams struct {
 	Shadow string `json:"shadow"`
+}
+
+type persistCookiesParams struct {
+	URLs []string `json:"urls"`
+	TTL  string   `json:"ttl"`
+}
+
+// cookiePage is implemented by browser-backed pages that can read and write
+// cookies without exposing their values to workflow callers.
+type cookiePage interface {
+	Cookies(ctx context.Context, urls []string) ([]browserworkflow.Cookie, error)
+	SetCookies(ctx context.Context, cookies []browserworkflow.Cookie) error
 }
 
 func decodeParams(raw json.RawMessage, dest any) error {
