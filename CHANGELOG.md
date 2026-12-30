@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.12.0 - 2026-12-31
+
+- Account Keeper 增加 `WorkflowFor` 回调，可按账号 product 选择巡检 workflow；
+- 默认仍使用 `Workflow`；回退为空时使用默认 workflow；
+- 支持 store-shop 使用微信小店登录检查，videos 继续使用视频号登录检查。
+
 ## web/v0.3.1 - 2026-12-31
 
 - Web 通道新增 `persist-cookies` action：使用 Liongo Page.Cookies/SetCookies 延长 Cookie 过期时间；
