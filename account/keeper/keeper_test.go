@@ -24,12 +24,18 @@ import (
 )
 
 type checkWorkflow struct {
+	name     string
 	outcomes map[string]rpaflow.Result
 	errs     map[string]error
 	calls    atomic.Int64
 }
 
-func (w *checkWorkflow) Name() string        { return "test.check" }
+func (w *checkWorkflow) Name() string {
+	if w.name != "" {
+		return w.name
+	}
+	return "test.check"
+}
 func (w *checkWorkflow) Version() string     { return "0.1.0" }
 func (w *checkWorkflow) Description() string { return "test account check" }
 func (w *checkWorkflow) Maturity() rpaflow.Maturity {
@@ -54,6 +60,60 @@ func (w *checkWorkflow) Run(_ context.Context, _ rpaflow.Environment, raw json.R
 		return result, nil
 	}
 	return rpaflow.Result{Status: rpaflow.StatusSucceeded}, nil
+}
+
+func TestKeeperRunOnceSelectsWorkflowPerAccount(t *testing.T) {
+	ctx := context.Background()
+	store, err := account.NewFileStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewFileStore: %v", err)
+	}
+	defer store.Close()
+	createActive := func(product string) account.Account {
+		t.Helper()
+		item, err := store.Create(ctx, account.CreateInput{ConsumerID: "c", Platform: "wechat", Product: product})
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		item.Status = account.StatusActive
+		item, err = store.Update(ctx, item)
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		return item
+	}
+	videos := createActive("videos")
+	storeAccount := createActive("store-shop")
+	videosWorkflow := &checkWorkflow{name: "test.videos"}
+	storeWorkflow := &checkWorkflow{name: "test.store"}
+	eng, err := engine.New(engine.Options{Workflows: []rpaflow.Workflow{videosWorkflow, storeWorkflow}})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	keeper, err := New(Options{
+		Store: store, Engine: eng, Workflow: videosWorkflow.Name(),
+		WorkflowFor: func(item account.Account) string {
+			if item.Product == "store-shop" {
+				return storeWorkflow.Name()
+			}
+			return videosWorkflow.Name()
+		},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, err := keeper.RunOnce(ctx); err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+	if videosWorkflow.calls.Load() != 1 || storeWorkflow.calls.Load() != 1 {
+		t.Fatalf("workflow calls: videos=%d store=%d", videosWorkflow.calls.Load(), storeWorkflow.calls.Load())
+	}
+	if got, _ := store.Get(ctx, videos.ID); got.Status != account.StatusActive {
+		t.Fatalf("videos account = %+v", got)
+	}
+	if got, _ := store.Get(ctx, storeAccount.ID); got.Status != account.StatusActive {
+		t.Fatalf("store account = %+v", got)
+	}
 }
 
 func TestKeeperRunOnceUpdatesAccountStates(t *testing.T) {

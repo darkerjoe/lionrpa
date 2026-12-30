@@ -58,6 +58,9 @@ type Options struct {
 	Store    account.Store
 	Engine   *engine.Engine
 	Workflow string
+	// WorkflowFor optionally selects a workflow per account. The returned name
+	// must be registered by the engine; an empty result falls back to Workflow.
+	WorkflowFor func(account.Account) string
 	// Input builds the check-workflow input for one account. When nil, the
 	// default is {"account_id":"..."}.
 	Input func(account.Account) (json.RawMessage, error)
@@ -94,18 +97,19 @@ type CheckResult struct {
 // configured with human.Unavailable for background runs so a check never blocks
 // waiting for QR input; the returned CheckResult carries the human request.
 type Keeper struct {
-	store      account.Store
-	engine     *engine.Engine
-	workflow   string
-	input      func(account.Account) (json.RawMessage, error)
-	now        func() time.Time
-	interval   time.Duration
-	maxJitter  time.Duration
-	maxBackoff time.Duration
-	alertAfter int
-	onResults  func([]CheckResult)
-	onAlert    func(Alert)
-	mu         sync.Mutex
+	store       account.Store
+	engine      *engine.Engine
+	workflow    string
+	workflowFor func(account.Account) string
+	input       func(account.Account) (json.RawMessage, error)
+	now         func() time.Time
+	interval    time.Duration
+	maxJitter   time.Duration
+	maxBackoff  time.Duration
+	alertAfter  int
+	onResults   func([]CheckResult)
+	onAlert     func(Alert)
+	mu          sync.Mutex
 }
 
 // ErrInvalidKeeper reports invalid Keeper configuration.
@@ -149,17 +153,18 @@ func New(opts Options) (*Keeper, error) {
 		now = time.Now
 	}
 	return &Keeper{
-		store:      opts.Store,
-		engine:     opts.Engine,
-		workflow:   opts.Workflow,
-		input:      input,
-		now:        now,
-		interval:   opts.Interval,
-		maxJitter:  opts.MaxJitter,
-		maxBackoff: maxBackoff,
-		alertAfter: alertAfter,
-		onResults:  opts.OnResults,
-		onAlert:    opts.OnAlert,
+		store:       opts.Store,
+		engine:      opts.Engine,
+		workflow:    opts.Workflow,
+		workflowFor: opts.WorkflowFor,
+		input:       input,
+		now:         now,
+		interval:    opts.Interval,
+		maxJitter:   opts.MaxJitter,
+		maxBackoff:  maxBackoff,
+		alertAfter:  alertAfter,
+		onResults:   opts.OnResults,
+		onAlert:     opts.OnAlert,
 	}, nil
 }
 
@@ -251,7 +256,13 @@ func (k *Keeper) RunOnce(ctx context.Context) ([]CheckResult, error) {
 			continue
 		}
 
-		workflowResult, runErr := k.engine.Run(ctx, k.workflow, input)
+		workflow := k.workflow
+		if k.workflowFor != nil {
+			if selected := k.workflowFor(item); selected != "" {
+				workflow = selected
+			}
+		}
+		workflowResult, runErr := k.engine.Run(ctx, workflow, input)
 		result.Status = workflowResult.Status
 		result.Human = workflowResult.Human
 		if runErr != nil {
