@@ -14,6 +14,8 @@ package keeper
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,6 +49,12 @@ type Options struct {
 	Input func(account.Account) (json.RawMessage, error)
 	// Now is the clock; tests may inject a deterministic clock.
 	Now func() time.Time
+	// Interval is the delay between Run cycles. RunOnce does not require it.
+	Interval time.Duration
+	// MaxJitter adds a random delay in [0, MaxJitter] to each Run cycle.
+	MaxJitter time.Duration
+	// OnResults is called after each successful RunOnce cycle.
+	OnResults func([]CheckResult)
 }
 
 // CheckResult is the outcome of one account health check.
@@ -63,12 +71,15 @@ type CheckResult struct {
 // configured with human.Unavailable for background runs so a check never blocks
 // waiting for QR input; the returned CheckResult carries the human request.
 type Keeper struct {
-	store    account.Store
-	engine   *engine.Engine
-	workflow string
-	input    func(account.Account) (json.RawMessage, error)
-	now      func() time.Time
-	mu       sync.Mutex
+	store     account.Store
+	engine    *engine.Engine
+	workflow  string
+	input     func(account.Account) (json.RawMessage, error)
+	now       func() time.Time
+	interval  time.Duration
+	maxJitter time.Duration
+	onResults func([]CheckResult)
+	mu        sync.Mutex
 }
 
 // ErrInvalidKeeper reports invalid Keeper configuration.
@@ -85,6 +96,9 @@ func New(opts Options) (*Keeper, error) {
 	if opts.Workflow == "" {
 		return nil, fmt.Errorf("%w: workflow is required", ErrInvalidKeeper)
 	}
+	if opts.Interval < 0 || opts.MaxJitter < 0 {
+		return nil, fmt.Errorf("%w: interval and max jitter must not be negative", ErrInvalidKeeper)
+	}
 	input := opts.Input
 	if input == nil {
 		input = defaultInput
@@ -94,12 +108,65 @@ func New(opts Options) (*Keeper, error) {
 		now = time.Now
 	}
 	return &Keeper{
-		store:    opts.Store,
-		engine:   opts.Engine,
-		workflow: opts.Workflow,
-		input:    input,
-		now:      now,
+		store:     opts.Store,
+		engine:    opts.Engine,
+		workflow:  opts.Workflow,
+		input:     input,
+		now:       now,
+		interval:  opts.Interval,
+		maxJitter: opts.MaxJitter,
+		onResults: opts.OnResults,
 	}, nil
+}
+
+// Run executes an immediate check and then repeats every Interval (plus random
+// jitter) until ctx is canceled. A nil or non-positive Interval is invalid.
+// A top-level error (for example a store List failure) ends Run; per-account
+// errors are delivered through CheckResult and OnResults.
+func (k *Keeper) Run(ctx context.Context) error {
+	if k == nil {
+		return ErrInvalidKeeper
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if k.interval <= 0 {
+		return fmt.Errorf("%w: interval must be positive for Run", ErrInvalidKeeper)
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		results, err := k.RunOnce(ctx)
+		if err != nil {
+			return err
+		}
+		if k.onResults != nil {
+			k.onResults(results)
+		}
+		delay := k.interval + randomJitter(k.maxJitter)
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				<-timer.C
+			}
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func randomJitter(max time.Duration) time.Duration {
+	if max <= 0 {
+		return 0
+	}
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return 0
+	}
+	value := binary.LittleEndian.Uint64(raw[:])
+	return time.Duration(value % uint64(max))
 }
 
 // RunOnce checks every active account once and updates its registry state.

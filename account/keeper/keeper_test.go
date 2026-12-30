@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 type checkWorkflow struct {
 	outcomes map[string]rpaflow.Result
 	errs     map[string]error
+	calls    atomic.Int64
 }
 
 func (w *checkWorkflow) Name() string        { return "test.check" }
@@ -38,6 +40,7 @@ func (w *checkWorkflow) Risk() rpaflow.Risk {
 }
 func (w *checkWorkflow) InputSchema() json.RawMessage { return json.RawMessage(`{}`) }
 func (w *checkWorkflow) Run(_ context.Context, _ rpaflow.Environment, raw json.RawMessage) (rpaflow.Result, error) {
+	w.calls.Add(1)
 	var input struct {
 		AccountID string `json:"account_id"`
 	}
@@ -129,6 +132,68 @@ func TestKeeperRunOnceUpdatesAccountStates(t *testing.T) {
 	gotPending, _ := store.Get(ctx, pending.ID)
 	if gotPending.Status != account.StatusPendingLogin || gotPending.LastCheckAt != nil {
 		t.Fatalf("pending account was checked: %+v", gotPending)
+	}
+}
+
+func TestKeeperRunLoop(t *testing.T) {
+	store, err := account.NewFileStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewFileStore: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	item, err := store.Create(ctx, account.CreateInput{ConsumerID: "c", Platform: "p", Product: "x"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	item.Status = account.StatusActive
+	if _, err := store.Update(ctx, item); err != nil {
+		t.Fatalf("activate: %v", err)
+	}
+	workflow := &checkWorkflow{}
+	eng, err := engine.New(engine.Options{Workflows: []rpaflow.Workflow{workflow}})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	results := make(chan []CheckResult, 8)
+	keeper, err := New(Options{
+		Store: store, Engine: eng, Workflow: "test.check",
+		Interval: 20 * time.Millisecond,
+		OnResults: func(got []CheckResult) {
+			results <- got
+		},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- keeper.Run(runCtx) }()
+	for i := 0; i < 2; i++ {
+		select {
+		case got := <-results:
+			if len(got) != 1 || !got[0].Verified {
+				t.Fatalf("results = %+v", got)
+			}
+		case <-time.After(3 * time.Second):
+			cancel()
+			t.Fatal("timed out waiting for keeper cycles")
+		}
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run error = %v", err)
+	}
+	if workflow.calls.Load() < 2 {
+		t.Fatalf("workflow calls = %d", workflow.calls.Load())
+	}
+
+	zeroInterval, err := New(Options{Store: store, Engine: eng, Workflow: "test.check"})
+	if err != nil {
+		t.Fatalf("New zero interval: %v", err)
+	}
+	if err := zeroInterval.Run(context.Background()); !errors.Is(err, ErrInvalidKeeper) {
+		t.Fatalf("Run zero interval error = %v", err)
 	}
 }
 

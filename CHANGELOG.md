@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.4.0 - 2026-12-30
+
+- `account/keeper` 增加 `Run` 周期循环：立即执行一次，之后按 Interval + 随机 Jitter 重复；
+- 支持 `OnResults` 回调；top-level 错误会结束 Run，由宿主/Worker 负责告警和重启；
+- 仍不包含常驻 RPA Worker、退避策略和 dayushijie 通知。
+
 ## 0.3.0 - 2026-12-30
 
 - 账号元数据新增 last_login/last_verified/last_used/last_check/reauth_required/failure_reason 字段；
