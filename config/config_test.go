@@ -1,0 +1,103 @@
+// +----------------------------------------------------------------------
+// | LionRPA
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Description: config/config_test
+// +----------------------------------------------------------------------
+package config_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/darkerjoe/lionrpa/config"
+)
+
+const validJSON = `{
+  "account": {"store_root": "C:\\rpa-data"},
+  "browser": {
+    "executable_path": "C:\\Chrome\\chrome.exe",
+    "auto_download_browser": false,
+    "user_data_root": "C:\\rpa-data\\browser",
+    "headless": true,
+    "no_sandbox": true,
+    "max_workers": 1,
+    "idle_timeout": "30s",
+    "health_check_interval": "30s",
+    "page_pool_size": 2
+  },
+  "keeper": {
+    "workflow": "wechat.videos.login",
+    "interval": "6h",
+    "max_jitter": "30m"
+  }
+}`
+
+func TestLoadValidConfig(t *testing.T) {
+	cfg, err := config.Load([]byte(validJSON))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Account.StoreRoot != `C:\rpa-data` || cfg.Browser.MaxWorkers != 1 || cfg.Browser.IdleTimeout.Std() != 30*time.Second {
+		t.Fatalf("config = %+v", cfg)
+	}
+	if cfg.Keeper.Interval.Std() != 6*time.Hour || cfg.Keeper.MaxJitter.Std() != 30*time.Minute {
+		t.Fatalf("keeper = %+v", cfg.Keeper)
+	}
+}
+
+func TestLoadFileAndExample(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rpa.json")
+	if err := os.WriteFile(path, []byte(validJSON), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	if cfg, err := config.LoadFile(path); err != nil || cfg.Account.StoreRoot == "" {
+		t.Fatalf("LoadFile = %+v, %v", cfg, err)
+	}
+	example, err := os.ReadFile(filepath.Join("..", "configs", "rpa.example.json"))
+	if err != nil {
+		t.Fatalf("read example: %v", err)
+	}
+	if _, err := config.Load(example); err != nil {
+		t.Fatalf("example config is invalid: %v", err)
+	}
+}
+
+func TestLoadRejectsInvalidConfig(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"invalid json", `{`},
+		{"unknown field", `{"account":{"store_root":"x"},"browser":{"user_data_root":"y"},"extra":1}`},
+		{"invalid duration", strings.Replace(validJSON, `"idle_timeout": "30s"`, `"idle_timeout": "bad"`, 1)},
+		{"missing account root", strings.Replace(validJSON, `"store_root": "C:\\rpa-data"`, `"store_root": ""`, 1)},
+		{"missing user data root", strings.Replace(validJSON, `"user_data_root": "C:\\rpa-data\\browser"`, `"user_data_root": ""`, 1)},
+		{"negative workers", strings.Replace(validJSON, `"max_workers": 1`, `"max_workers": -1`, 1)},
+		{"keeper without interval", strings.Replace(validJSON, `"interval": "6h"`, `"interval": "0s"`, 1)},
+		{"keeper timing without workflow", strings.Replace(validJSON, `"workflow": "wechat.videos.login"`, `"workflow": ""`, 1)},
+		{"trailing value", validJSON + `{}`},
+	}
+	for _, tc := range cases {
+		if _, err := config.Load([]byte(tc.body)); err == nil {
+			t.Fatalf("%s: Load succeeded", tc.name)
+		}
+	}
+
+	if _, err := config.LoadFile(filepath.Join(t.TempDir(), "missing.json")); err == nil {
+		t.Fatal("LoadFile missing succeeded")
+	}
+	var zero config.Duration
+	if err := zero.UnmarshalJSON([]byte(`123`)); err == nil {
+		t.Fatal("numeric duration accepted")
+	}
+	if err := zero.UnmarshalJSON([]byte(`""`)); err == nil {
+		t.Fatal("empty duration accepted")
+	}
+}

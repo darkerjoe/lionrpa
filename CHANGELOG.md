@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.5.0 - 2026-12-30
+
+- 新增 `config` 包：JSON 运行时配置加载、duration 解析、未知字段/非法值 fail-fast；
+- 新增 `configs/rpa.example.json`，覆盖账号存储、browser 与 keeper 配置；
+- 配置优先，库代码仍只接收有类型 Options；尚未接入 RPA Worker/CLI 自动装配。
+
 ## 0.4.0 - 2026-12-30
 
 - `account/keeper` 增加 `Run` 周期循环：立即执行一次，之后按 Interval + 随机 Jitter 重复；
