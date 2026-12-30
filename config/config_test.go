@@ -20,7 +20,11 @@ import (
 )
 
 const validJSON = `{
-  "account": {"store_root": "C:\\rpa-data"},
+  "account": {
+    "store_root": "C:\\rpa-data",
+    "lock_lease": "2m",
+    "lock_heartbeat": "20s"
+  },
   "browser": {
     "executable_path": "C:\\Chrome\\chrome.exe",
     "auto_download_browser": false,
@@ -59,7 +63,8 @@ func TestLoadValidConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Account.StoreRoot != `C:\rpa-data` || cfg.Browser.MaxWorkers != 1 || cfg.Browser.IdleTimeout.Std() != 30*time.Second {
+	if cfg.Account.StoreRoot != `C:\rpa-data` || cfg.Account.LockLease.Std() != 2*time.Minute ||
+		cfg.Account.LockHeartbeat.Std() != 20*time.Second || cfg.Browser.MaxWorkers != 1 || cfg.Browser.IdleTimeout.Std() != 30*time.Second {
 		t.Fatalf("config = %+v", cfg)
 	}
 	if cfg.Keeper.Interval.Std() != 6*time.Hour || cfg.Keeper.MaxJitter.Std() != 30*time.Minute ||
@@ -108,6 +113,8 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		{"missing account root", strings.Replace(validJSON, `"store_root": "C:\\rpa-data"`, `"store_root": ""`, 1)},
 		{"missing user data root", strings.Replace(validJSON, `"user_data_root": "C:\\rpa-data\\browser"`, `"user_data_root": ""`, 1)},
 		{"negative workers", strings.Replace(validJSON, `"max_workers": 1`, `"max_workers": -1`, 1)},
+		{"invalid lock heartbeat", strings.Replace(validJSON, `"lock_heartbeat": "20s"`, `"lock_heartbeat": "2m"`, 1)},
+		{"negative lock lease", strings.Replace(validJSON, `"lock_lease": "2m"`, `"lock_lease": "-1s"`, 1)},
 		{"keeper without interval", strings.Replace(validJSON, `"interval": "6h"`, `"interval": "0s"`, 1)},
 		{"keeper timing without workflow", strings.Replace(validJSON, `"workflow": "wechat.videos.login"`, `"workflow": ""`, 1)},
 		{"negative max backoff", strings.Replace(validJSON, `"max_backoff": "24h"`, `"max_backoff": "-1s"`, 1)},

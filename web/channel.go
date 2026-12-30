@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 
 	"github.com/darkerjoe/liongo-modules/browser"
+	"github.com/darkerjoe/lionrpa/account"
 	"github.com/darkerjoe/lionrpa/channel"
 )
 
@@ -33,15 +34,19 @@ type Options struct {
 	// When set, production workflows pass OpenOptions.AccountID and the channel
 	// acquires a per-account exclusive session.
 	Accounts *browser.AccountManager
+	// AccountLocker adds a cross-process exclusive lease around account sessions.
+	// Nil preserves the in-process-only behavior for tests/low-level callers.
+	AccountLocker account.Locker
 }
 
 // Channel is the Web execution channel. It does not own the browser Manager;
 // the caller must close the Manager when the runtime stops.
 type Channel struct {
-	backend    backend
-	accounts   *browser.AccountManager
-	descriptor channel.Descriptor
-	nextID     atomic.Uint64
+	backend       backend
+	accounts      *browser.AccountManager
+	accountLocker account.Locker
+	descriptor    channel.Descriptor
+	nextID        atomic.Uint64
 }
 
 var (
@@ -80,8 +85,9 @@ func newChannel(b backend, opts Options) (*Channel, error) {
 		caps = []channel.Capability{"web.dom", "web.eval", "web.upload"}
 	}
 	return &Channel{
-		backend:  b,
-		accounts: opts.Accounts,
+		backend:       b,
+		accounts:      opts.Accounts,
+		accountLocker: opts.AccountLocker,
 		descriptor: channel.Descriptor{
 			Name:         name,
 			Kind:         channel.KindWeb,
@@ -124,18 +130,35 @@ func (c *Channel) Open(ctx context.Context, options channel.OpenOptions) (channe
 		if options.Profile != "" {
 			return nil, fmt.Errorf("%w: profile must not be supplied with account_id", ErrInvalidParams)
 		}
+		var lease account.Lease
+		if c.accountLocker != nil {
+			lease, err = c.accountLocker.Acquire(ctx, options.AccountID)
+			if err != nil {
+				return nil, fmt.Errorf("web: acquire account profile lock: %w", err)
+			}
+		}
+		releaseLease := func() error {
+			if lease == nil {
+				return nil
+			}
+			return lease.Release()
+		}
 		accountSession, acquireErr := c.accounts.Acquire(ctx, options.AccountID)
 		if acquireErr != nil {
+			_ = releaseLease()
 			return nil, fmt.Errorf("web: acquire account: %w", acquireErr)
 		}
 		bp, pageErr := accountSession.NewPage(ctx)
 		if pageErr != nil {
-			_ = accountSession.Close()
-			return nil, fmt.Errorf("web: create account page: %w", pageErr)
+			closeErr := accountSession.Close()
+			leaseErr := releaseLease()
+			return nil, errors.Join(fmt.Errorf("web: create account page: %w", pageErr), closeErr, leaseErr)
 		}
 		p = &browserPage{
-			Page:    bp,
-			cleanup: accountSession.Close,
+			Page: bp,
+			cleanup: func() error {
+				return errors.Join(accountSession.Close(), releaseLease())
+			},
 		}
 	default:
 		if options.AccountID != "" {

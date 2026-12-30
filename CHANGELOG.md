@@ -1,5 +1,12 @@
 # 变更记录
 
+## 0.10.0 - 2026-12-30
+
+- 新增 `account.Locker`/`account.Lease` 与 `account.FileLocker`：账号 Profile 跨进程文件锁，租约 + 心跳，陈旧锁清理；
+- `account` 配置增加 `lock_lease`/`lock_heartbeat`；默认 2m/20s；
+- 锁目录为 `<account.store_root>/locks/`；账号文件存储本身不做跨进程锁；
+- 为 Web Channel 的账号模式提供跨进程 Profile 租借基础。
+
 ## 0.9.0 - 2026-12-30
 
 - `task` 文件队列增加跨进程 Claim/Update/Cancel 文件锁；锁文件 30 秒自动判定陈旧；

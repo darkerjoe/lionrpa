@@ -83,9 +83,12 @@ type APIConfig struct {
 	ConsumerID string `json:"consumer_id"`
 }
 
-// AccountConfig selects the persistent account metadata store.
+// AccountConfig selects the persistent account metadata store and the
+// cross-process Profile lock lease. Zero durations use the locker defaults.
 type AccountConfig struct {
-	StoreRoot string `json:"store_root"`
+	StoreRoot     string   `json:"store_root"`
+	LockLease     Duration `json:"lock_lease"`
+	LockHeartbeat Duration `json:"lock_heartbeat"`
 }
 
 // BrowserConfig mirrors the browser manager settings needed by the Web
@@ -150,6 +153,12 @@ func Load(data []byte) (File, error) {
 func (c File) Validate() error {
 	if c.Account.StoreRoot == "" {
 		return errors.New("config: account.store_root is required")
+	}
+	if c.Account.LockLease < 0 || c.Account.LockHeartbeat < 0 {
+		return errors.New("config: account lock durations must not be negative")
+	}
+	if c.Account.LockLease > 0 && c.Account.LockHeartbeat >= c.Account.LockLease {
+		return errors.New("config: account.lock_heartbeat must be shorter than account.lock_lease")
 	}
 	if c.Browser.UserDataRoot == "" {
 		return errors.New("config: browser.user_data_root is required")

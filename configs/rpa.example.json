@@ -1,6 +1,8 @@
 {
   "account": {
-    "store_root": "C:\\rpa-data"
+    "store_root": "C:\\rpa-data",
+    "lock_lease": "2m",
+    "lock_heartbeat": "20s"
   },
   "browser": {
     "executable_path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
