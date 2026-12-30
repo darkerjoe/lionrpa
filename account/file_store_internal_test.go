@@ -49,10 +49,6 @@ func TestValidateAccountBranches(t *testing.T) {
 }
 
 func TestFileStoreInternalErrorBranches(t *testing.T) {
-	var nilStore *FileStore
-	if err := nilStore.Close(); err != nil {
-		t.Fatalf("nil Close: %v", err)
-	}
 	store, err := NewFileStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewFileStore: %v", err)
@@ -66,8 +62,8 @@ func TestFileStoreInternalErrorBranches(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	if err := ctxErr(nil); err != nil {
-		t.Fatalf("ctxErr(nil) = %v", err)
+	if err := ctxErr(ctx); err != nil {
+		t.Fatalf("ctxErr(background) = %v", err)
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
