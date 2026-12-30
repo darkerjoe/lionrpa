@@ -105,6 +105,30 @@ func TestLoadFileAndExample(t *testing.T) {
 	}
 }
 
+func TestLoadMultiConsumerAPIConfig(t *testing.T) {
+	body := `{
+  "account": {"store_root": "C:\\rpa-data"},
+  "browser": {"user_data_root": "C:\\rpa-data\\browser"},
+  "api": {
+    "listen": "127.0.0.1:8090",
+    "consumers": [
+      {"id": "consumer-a", "token_env": "RPA_TOKEN_A"},
+      {"id": "consumer-b", "token_env": "RPA_TOKEN_B"}
+    ],
+    "audit_path": "C:\\rpa-data\\audit\\api.jsonl",
+    "rate_limit_per_minute": 30
+  }
+}`
+	cfg, err := config.Load([]byte(body))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.API.Consumers) != 2 || cfg.API.Consumers[1].TokenEnv != "RPA_TOKEN_B" ||
+		cfg.API.RateLimitPerMinute != 30 || cfg.API.ConsumerID != "" {
+		t.Fatalf("api = %+v", cfg.API)
+	}
+}
+
 func TestLoadRejectsInvalidConfig(t *testing.T) {
 	cases := []struct {
 		name string

@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/darkerjoe/lionrpa/account"
 )
@@ -190,6 +191,46 @@ func TestFileStoreContextsErrorsAndCorruption(t *testing.T) {
 	if _, err := store.List(ctx); err == nil {
 		t.Fatal("List with corrupt account succeeded")
 	}
+}
+
+func TestFileStoreMetadataLock(t *testing.T) {
+	root := t.TempDir()
+	store, err := account.NewFileStore(root)
+	if err != nil {
+		t.Fatalf("NewFileStore: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	created, err := store.Create(ctx, account.CreateInput{ConsumerID: "c", Platform: "p", Product: "x"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	lockPath := filepath.Join(root, "accounts", ".lock")
+	if err := os.WriteFile(lockPath, nil, 0o600); err != nil {
+		t.Fatalf("write stale lock: %v", err)
+	}
+	old := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(lockPath, old, old); err != nil {
+		t.Fatalf("Chtimes: %v", err)
+	}
+	created.Label = "stale-steal"
+	updated, err := store.Update(ctx, created)
+	if err != nil || updated.Label != "stale-steal" {
+		t.Fatalf("Update stale lock = %+v, %v", updated, err)
+	}
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale lock not cleaned: %v", err)
+	}
+
+	if err := os.WriteFile(lockPath, nil, 0o600); err != nil {
+		t.Fatalf("write active lock: %v", err)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancel()
+	if _, err := store.Update(waitCtx, updated); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Update active lock error = %v", err)
+	}
+	_ = os.Remove(lockPath)
 }
 
 func TestFileStoreValidationAndPaths(t *testing.T) {
