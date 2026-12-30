@@ -1,5 +1,10 @@
 # 变更记录
 
+## 0.8.0 - 2026-12-30
+
+- `task.Task`/`task.NewTask` 增加 `consumer_id`，用于 API 侧任务归属与查询隔离；
+- 任务队列/Worker 仍可使用空 consumer_id（CLI/后台任务）。
+
 ## 0.7.0 - 2026-12-30
 
 - `config` 新增 `tasks.store_root` 与 `worker.id/lease/poll_interval/retry_backoff`，供 WeChat 任务 Worker 与入队 CLI 使用；

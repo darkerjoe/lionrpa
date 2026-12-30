@@ -115,6 +115,7 @@ func (s *FileStore) Enqueue(ctx context.Context, input NewTask) (Task, error) {
 		}
 		task := Task{
 			ID:          id,
+			ConsumerID:  input.ConsumerID,
 			Workflow:    input.Workflow,
 			Input:       append(json.RawMessage(nil), input.Input...),
 			Status:      StatusPending,

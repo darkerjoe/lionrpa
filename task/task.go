@@ -38,6 +38,7 @@ const (
 // Task is one durable workflow invocation.
 type Task struct {
 	ID          string          `json:"id"`
+	ConsumerID  string          `json:"consumer_id,omitempty"`
 	Workflow    string          `json:"workflow"`
 	Input       json.RawMessage `json:"input,omitempty"`
 	Status      Status          `json:"status"`
@@ -56,6 +57,7 @@ type Task struct {
 
 // NewTask describes a task to enqueue.
 type NewTask struct {
+	ConsumerID  string
 	Workflow    string
 	Input       json.RawMessage
 	MaxAttempts int
