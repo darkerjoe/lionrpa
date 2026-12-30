@@ -23,5 +23,14 @@
   "api": {
     "listen": "127.0.0.1:8090",
     "consumer_id": "dayushijie"
+  },
+  "tasks": {
+    "store_root": "C:\\rpa-data"
+  },
+  "worker": {
+    "id": "wechat-worker-1",
+    "lease": "5m",
+    "poll_interval": "2s",
+    "retry_backoff": "30s"
   }
 }

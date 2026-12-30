@@ -58,6 +58,21 @@ type File struct {
 	Browser BrowserConfig `json:"browser"`
 	Keeper  KeeperConfig  `json:"keeper"`
 	API     APIConfig     `json:"api"`
+	Tasks   TasksConfig   `json:"tasks"`
+	Worker  WorkerConfig  `json:"worker"`
+}
+
+// TasksConfig selects the persistent task queue store.
+type TasksConfig struct {
+	StoreRoot string `json:"store_root"`
+}
+
+// WorkerConfig configures the generic task worker loop.
+type WorkerConfig struct {
+	ID           string   `json:"id"`
+	Lease        Duration `json:"lease"`
+	PollInterval Duration `json:"poll_interval"`
+	RetryBackoff Duration `json:"retry_backoff"`
 }
 
 // APIConfig configures the optional account HTTP API listener. ConsumerID is
@@ -168,6 +183,9 @@ func (c File) Validate() error {
 	}
 	if (c.API.Listen == "") != (c.API.ConsumerID == "") {
 		return errors.New("config: api.listen and api.consumer_id must be configured together")
+	}
+	if c.Worker.Lease < 0 || c.Worker.PollInterval < 0 || c.Worker.RetryBackoff < 0 {
+		return errors.New("config: worker durations must not be negative")
 	}
 	return nil
 }

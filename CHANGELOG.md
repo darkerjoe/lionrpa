@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.7.0 - 2026-12-30
+
+- `config` 新增 `tasks.store_root` 与 `worker.id/lease/poll_interval/retry_backoff`，供 WeChat 任务 Worker 与入队 CLI 使用；
+- `task.FileStore.Enqueue` 改为先写临时文件再 rename，避免跨进程读取半写任务；
+- 不改变任务 API；仍为单 Worker 队列锁模型。
+
 ## 0.6.0 - 2026-12-30
 
 - 新增 `task` 文件任务队列：持久任务、租约、重试上限、运行时间、运行中恢复；

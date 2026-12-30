@@ -42,6 +42,15 @@ const validJSON = `{
   "api": {
     "listen": "127.0.0.1:8090",
     "consumer_id": "dayushijie"
+  },
+  "tasks": {
+    "store_root": "C:\\rpa-data"
+  },
+  "worker": {
+    "id": "worker-1",
+    "lease": "5m",
+    "poll_interval": "2s",
+    "retry_backoff": "30s"
   }
 }`
 
@@ -59,6 +68,11 @@ func TestLoadValidConfig(t *testing.T) {
 	}
 	if cfg.API.Listen != "127.0.0.1:8090" || cfg.API.ConsumerID != "dayushijie" {
 		t.Fatalf("api = %+v", cfg.API)
+	}
+	if cfg.Tasks.StoreRoot != `C:\rpa-data` || cfg.Worker.ID != "worker-1" ||
+		cfg.Worker.Lease.Std() != 5*time.Minute || cfg.Worker.PollInterval.Std() != 2*time.Second ||
+		cfg.Worker.RetryBackoff.Std() != 30*time.Second {
+		t.Fatalf("tasks/worker = %+v %+v", cfg.Tasks, cfg.Worker)
 	}
 	withBOM := append([]byte{0xEF, 0xBB, 0xBF}, []byte(validJSON)...)
 	if _, err := config.Load(withBOM); err != nil {
@@ -99,6 +113,8 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		{"negative max backoff", strings.Replace(validJSON, `"max_backoff": "24h"`, `"max_backoff": "-1s"`, 1)},
 		{"negative alert after", strings.Replace(validJSON, `"alert_after": 3`, `"alert_after": -1`, 1)},
 		{"api incomplete", strings.Replace(validJSON, `"consumer_id": "dayushijie"`, `"consumer_id": ""`, 1)},
+		{"negative worker lease", strings.Replace(validJSON, `"lease": "5m"`, `"lease": "-1s"`, 1)},
+		{"negative worker poll", strings.Replace(validJSON, `"poll_interval": "2s"`, `"poll_interval": "-1s"`, 1)},
 		{"trailing value", validJSON + `{}`},
 	}
 	for _, tc := range cases {

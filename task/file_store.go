@@ -124,18 +124,29 @@ func (s *FileStore) Enqueue(ctx context.Context, input NewTask) (Task, error) {
 			UpdatedAt:   now,
 		}
 		path := taskPath(id)
-		file, err := s.root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if errors.Is(err, fs.ErrExist) {
+		if _, err := s.root.Stat(path); err == nil {
 			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return Task{}, fmt.Errorf("stat task file: %w", err)
 		}
+		tempName, err := newTempName()
 		if err != nil {
-			return Task{}, fmt.Errorf("create task file: %w", err)
+			return Task{}, err
+		}
+		tempPath := taskDirName + "/" + tempName
+		file, err := s.root.OpenFile(tempPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return Task{}, fmt.Errorf("create temp task file: %w", err)
 		}
 		writeErr := writeJSON(file, task)
 		closeErr := file.Close()
 		if writeErr != nil || closeErr != nil {
-			_ = s.root.Remove(path)
+			_ = s.root.Remove(tempPath)
 			return Task{}, errors.Join(writeErr, closeErr)
+		}
+		if err := os.Rename(filepath.Join(s.dir, tempPath), filepath.Join(s.dir, path)); err != nil {
+			_ = s.root.Remove(tempPath)
+			return Task{}, fmt.Errorf("publish task file: %w", err)
 		}
 		return task, nil
 	}
