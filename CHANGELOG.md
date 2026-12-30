@@ -1,5 +1,11 @@
 # 变更记录
 
+## web/v0.3.1 - 2026-12-31
+
+- Web 通道新增 `persist-cookies` action：使用 Liongo Page.Cookies/SetCookies 延长 Cookie 过期时间；
+- 只返回持久化数量，不向 workflow 暴露 Cookie 值；
+- 修复 store 等平台 session cookie 在关闭 Chrome 后丢失的问题；store workflow 已接入自动持久化。
+
 ## 0.11.0 - 2026-12-30
 
 - 账号文件注册表 Update/Delete 增加跨进程文件锁，避免多进程覆盖；Create/Get/List 保持原子文件语义；
