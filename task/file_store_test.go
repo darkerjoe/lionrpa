@@ -61,6 +61,63 @@ func TestFileStoreLifecycleAndClaim(t *testing.T) {
 	}
 }
 
+func TestFileStoreCancelAndConcurrentClaim(t *testing.T) {
+	root := t.TempDir()
+	store, err := task.NewFileStore(root)
+	if err != nil {
+		t.Fatalf("NewFileStore: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	item, err := store.Enqueue(ctx, task.NewTask{Workflow: "test.workflow"})
+	if err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	cancelled, err := store.Cancel(ctx, item.ID)
+	if err != nil || cancelled.Status != task.StatusCancelled || cancelled.FinishedAt == nil {
+		t.Fatalf("Cancel = %+v, %v", cancelled, err)
+	}
+	if _, err := store.Cancel(ctx, item.ID); !errors.Is(err, task.ErrNotCancellable) {
+		t.Fatalf("second Cancel error = %v", err)
+	}
+
+	other, err := task.NewFileStore(root)
+	if err != nil {
+		t.Fatalf("second NewFileStore: %v", err)
+	}
+	defer other.Close()
+	if _, err := store.Enqueue(ctx, task.NewTask{Workflow: "test.workflow"}); err != nil {
+		t.Fatalf("Enqueue claim task: %v", err)
+	}
+	type outcome struct {
+		ok  bool
+		err error
+	}
+	start := make(chan struct{})
+	results := make(chan outcome, 2)
+	for _, candidate := range []*task.FileStore{store, other} {
+		go func(candidate *task.FileStore) {
+			<-start
+			_, ok, err := candidate.Claim(ctx, "worker", time.Minute)
+			results <- outcome{ok: ok, err: err}
+		}(candidate)
+	}
+	close(start)
+	claimed := 0
+	for i := 0; i < 2; i++ {
+		got := <-results
+		if got.err != nil {
+			t.Fatalf("Claim error: %v", got.err)
+		}
+		if got.ok {
+			claimed++
+		}
+	}
+	if claimed != 1 {
+		t.Fatalf("claimed %d tasks, want 1", claimed)
+	}
+}
+
 func TestFileStoreReclaimsExpiredLeaseAndRejectsInvalidTasks(t *testing.T) {
 	store, err := task.NewFileStore(t.TempDir())
 	if err != nil {

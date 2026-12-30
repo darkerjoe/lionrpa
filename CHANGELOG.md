@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.9.0 - 2026-12-30
+
+- `task` 文件队列增加跨进程 Claim/Update/Cancel 文件锁；锁文件 30 秒自动判定陈旧；
+- `task.Store` 增加 `Cancel`；pending/needs_human 可取消，running/终态返回 `ErrNotCancellable`；
+- 新增 `task.ErrNotCancellable`；更新任务列表/详情中的并发语义。
+
 ## 0.8.0 - 2026-12-30
 
 - `task.Task`/`task.NewTask` 增加 `consumer_id`，用于 API 侧任务归属与查询隔离；

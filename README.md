@@ -5,7 +5,7 @@ LionRPA 是跨桌面软件、移动 APP、Web 浏览器的独立 RPA 产品。br
 > 本仓库只保留最小入口文档和代码。完整架构、API、测试、部署、运维、ADR 等文档统一放在：
 > `C:\doc-workspace\lionrpa\`
 >
-> 当前状态：core `v0.8.0`；账号元数据使用文件注册表、登录态使用持久 browser Profile；提供 Account Keeper 基础巡检与周期运行、退避/持久调度/告警回调、运行时 JSON 配置加载、文件任务队列与通用 Worker；HTTP API 在 workflow 模块中实现；Web/browser 适配器已在 Windows 与 Linux + Chrome stable 159 验证；桌面/APP 真实适配器后置。
+> 当前状态：core `v0.9.0`；账号元数据使用文件注册表、登录态使用持久 browser Profile；提供 Account Keeper 基础巡检与周期运行、退避/持久调度/告警回调、运行时 JSON 配置加载、文件任务队列与通用 Worker；HTTP API 在 workflow 模块中实现；Web/browser 适配器已在 Windows 与 Linux + Chrome stable 159 验证；桌面/APP 真实适配器后置。
 
 ## 当前代码
 

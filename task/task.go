@@ -72,6 +72,7 @@ type Store interface {
 	List(ctx context.Context) ([]Task, error)
 	Claim(ctx context.Context, owner string, lease time.Duration) (Task, bool, error)
 	Update(ctx context.Context, task Task) (Task, error)
+	Cancel(ctx context.Context, id string) (Task, error)
 }
 
 var (
@@ -79,4 +80,6 @@ var (
 	ErrNotFound = errors.New("rpa: task not found")
 	// ErrInvalid reports invalid task data.
 	ErrInvalid = errors.New("rpa: invalid task")
+	// ErrNotCancellable reports that a task is already running or terminal.
+	ErrNotCancellable = errors.New("rpa: task is not cancellable")
 )

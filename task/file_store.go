@@ -27,9 +27,12 @@ import (
 )
 
 const (
-	taskDirName  = "tasks"
-	taskIDPrefix = "task-"
-	randomBytes  = 16
+	taskDirName    = "tasks"
+	taskIDPrefix   = "task-"
+	randomBytes    = 16
+	lockPath       = taskDirName + "/.lock"
+	lockStaleAfter = 30 * time.Second
+	lockRetry      = 10 * time.Millisecond
 )
 
 var taskIDPattern = regexp.MustCompile(`^task-[0-9a-f]{32}$`)
@@ -185,6 +188,11 @@ func (s *FileStore) Claim(ctx context.Context, owner string, lease time.Duration
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.acquireLock(ctx)
+	if err != nil {
+		return Task{}, false, err
+	}
+	defer unlock()
 	tasks, err := s.listLocked()
 	if err != nil {
 		return Task{}, false, err
@@ -218,6 +226,71 @@ func (s *FileStore) Claim(ctx context.Context, owner string, lease time.Duration
 	return Task{}, false, nil
 }
 
+// Cancel transitions a pending or needs_human task to cancelled.
+func (s *FileStore) Cancel(ctx context.Context, id string) (Task, error) {
+	if err := ctxErr(ctx); err != nil {
+		return Task{}, err
+	}
+	if !taskIDPattern.MatchString(id) {
+		return Task{}, fmt.Errorf("%w: invalid task ID", ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.acquireLock(ctx)
+	if err != nil {
+		return Task{}, err
+	}
+	defer unlock()
+	item, err := s.readLocked(id)
+	if err != nil {
+		return Task{}, err
+	}
+	if item.Status != StatusPending && item.Status != StatusNeedsHuman {
+		return Task{}, fmt.Errorf("%w: status %s", ErrNotCancellable, item.Status)
+	}
+	now := time.Now().UTC()
+	item.Status = StatusCancelled
+	item.FinishedAt = &now
+	item.LeaseOwner = ""
+	item.LeaseUntil = time.Time{}
+	item.Error = "cancelled"
+	item.UpdatedAt = now
+	if err := s.writeLocked(item); err != nil {
+		return Task{}, err
+	}
+	return item, nil
+}
+
+// acquireLock serializes Claim/Update/Cancel across processes using a lock file.
+func (s *FileStore) acquireLock(ctx context.Context) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for {
+		file, err := s.root.OpenFile(lockPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			_ = file.Close()
+			return func() { _ = s.root.Remove(lockPath) }, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, fmt.Errorf("acquire task lock: %w", err)
+		}
+		if info, statErr := s.root.Stat(lockPath); statErr == nil && time.Since(info.ModTime()) > lockStaleAfter {
+			_ = s.root.Remove(lockPath)
+			continue
+		}
+		timer := time.NewTimer(lockRetry)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				<-timer.C
+			}
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 // Update writes a task. It preserves CreatedAt and rejects invalid transitions
 // only at the validation level; the worker owns lifecycle decisions.
 func (s *FileStore) Update(ctx context.Context, input Task) (Task, error) {
@@ -229,6 +302,11 @@ func (s *FileStore) Update(ctx context.Context, input Task) (Task, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.acquireLock(ctx)
+	if err != nil {
+		return Task{}, err
+	}
+	defer unlock()
 	current, err := s.readLocked(input.ID)
 	if err != nil {
 		return Task{}, err
