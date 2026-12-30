@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.3.0 - 2026-12-30
+
+- 账号元数据新增 last_login/last_verified/last_used/last_check/reauth_required/failure_reason 字段；
+- 新增 `account/keeper`：`RunOnce` 检查 active 账号、回写 active/reauth_required 与失败原因；
+- Account Keeper 不保存二维码，不自动扫码；定时 Worker/抖动/通知后置。
+
 ## 0.2.0 - 2026-12-30
 
 - 新增 `account` 包：文件账号注册表（os.Root 限域、随机 ID、原子写入、不保存 Cookie/二维码）；

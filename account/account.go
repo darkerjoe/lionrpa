@@ -40,16 +40,22 @@ const (
 // User ownership (for example LionIAM subject binding) is intentionally not
 // stored here. The consumer project owns that business binding.
 type Account struct {
-	ID                string    `json:"id"`
-	ConsumerID        string    `json:"consumer_id"`
-	Platform          string    `json:"platform"`
-	Product           string    `json:"product"`
-	Label             string    `json:"label,omitempty"`
-	ProfileRef        string    `json:"profile_ref"`
-	ExternalAccountID string    `json:"external_account_id,omitempty"`
-	Status            Status    `json:"status"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID                string     `json:"id"`
+	ConsumerID        string     `json:"consumer_id"`
+	Platform          string     `json:"platform"`
+	Product           string     `json:"product"`
+	Label             string     `json:"label,omitempty"`
+	ProfileRef        string     `json:"profile_ref"`
+	ExternalAccountID string     `json:"external_account_id,omitempty"`
+	Status            Status     `json:"status"`
+	LastLoginAt       *time.Time `json:"last_login_at,omitempty"`
+	LastVerifiedAt    *time.Time `json:"last_verified_at,omitempty"`
+	LastUsedAt        *time.Time `json:"last_used_at,omitempty"`
+	LastCheckAt       *time.Time `json:"last_check_at,omitempty"`
+	ReauthRequiredAt  *time.Time `json:"reauth_required_at,omitempty"`
+	FailureReason     string     `json:"failure_reason,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 // CreateInput describes a new execution account. The store generates ID and
