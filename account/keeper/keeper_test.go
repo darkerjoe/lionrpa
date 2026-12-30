@@ -197,6 +197,94 @@ func TestKeeperRunLoop(t *testing.T) {
 	}
 }
 
+func TestKeeperBackoffAlertsAndNextCheck(t *testing.T) {
+	store, err := account.NewFileStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewFileStore: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	item, err := store.Create(ctx, account.CreateInput{ConsumerID: "c", Platform: "p", Product: "x"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	item.Status = account.StatusActive
+	if _, err := store.Update(ctx, item); err != nil {
+		t.Fatalf("activate: %v", err)
+	}
+	wf := &checkWorkflow{outcomes: map[string]rpaflow.Result{
+		item.ID: {Status: rpaflow.StatusFailed},
+	}}
+	eng, err := engine.New(engine.Options{Workflows: []rpaflow.Workflow{wf}})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	var current = time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	var alerts []Alert
+	keeper, err := New(Options{
+		Store: store, Engine: eng, Workflow: "test.check",
+		Now:      func() time.Time { return current },
+		Interval: 10 * time.Minute, MaxBackoff: time.Hour, AlertAfter: 2,
+		OnAlert: func(alert Alert) { alerts = append(alerts, alert) },
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, err := keeper.RunOnce(ctx); err != nil {
+		t.Fatalf("first RunOnce: %v", err)
+	}
+	got, _ := store.Get(ctx, item.ID)
+	if got.CheckFailures != 1 || got.NextCheckAt == nil || !got.NextCheckAt.Equal(current.Add(10*time.Minute)) || len(alerts) != 0 {
+		t.Fatalf("after first failure = %+v alerts=%+v", got, alerts)
+	}
+	current = current.Add(5 * time.Minute)
+	results, err := keeper.RunOnce(ctx)
+	if err != nil || len(results) != 0 {
+		t.Fatalf("backoff RunOnce = %+v, %v", results, err)
+	}
+	current = current.Add(5 * time.Minute)
+	if _, err := keeper.RunOnce(ctx); err != nil {
+		t.Fatalf("due RunOnce: %v", err)
+	}
+	got, _ = store.Get(ctx, item.ID)
+	if got.CheckFailures != 2 || len(alerts) != 1 || alerts[0].Kind != AlertCheckFailures || alerts[0].Failures != 2 {
+		t.Fatalf("after threshold = %+v alerts=%+v", got, alerts)
+	}
+	if got.NextCheckAt == nil || !got.NextCheckAt.Equal(current.Add(20*time.Minute)) {
+		t.Fatalf("backoff next check = %+v", got)
+	}
+
+	// NeedsHuman immediately marks reauth and emits a login alert.
+	reauthItem, err := store.Create(ctx, account.CreateInput{ConsumerID: "c", Platform: "p", Product: "x"})
+	if err != nil {
+		t.Fatalf("create reauth: %v", err)
+	}
+	reauth := &checkWorkflow{outcomes: map[string]rpaflow.Result{
+		reauthItem.ID: {Status: rpaflow.StatusNeedsHuman},
+	}}
+	reauthEng, err := engine.New(engine.Options{Workflows: []rpaflow.Workflow{reauth}})
+	if err != nil {
+		t.Fatalf("reauth engine: %v", err)
+	}
+	reauthItem.Status = account.StatusActive
+	if _, err := store.Update(ctx, reauthItem); err != nil {
+		t.Fatalf("activate reauth: %v", err)
+	}
+	reauthKeeper, err := New(Options{Store: store, Engine: reauthEng, Workflow: "test.check", Now: func() time.Time { return current },
+		OnAlert: func(alert Alert) { alerts = append(alerts, alert) }})
+	if err != nil {
+		t.Fatalf("reauth keeper: %v", err)
+	}
+	if _, err := reauthKeeper.RunOnce(ctx); err != nil {
+		t.Fatalf("reauth RunOnce: %v", err)
+	}
+	gotReauth, _ := store.Get(ctx, reauthItem.ID)
+	if gotReauth.Status != account.StatusReauthRequired || gotReauth.LastAlertAt == nil ||
+		len(alerts) != 2 || alerts[1].Kind != AlertLoginRequired {
+		t.Fatalf("reauth = %+v alerts=%+v", gotReauth, alerts)
+	}
+}
+
 func TestKeeperValidationAndInputError(t *testing.T) {
 	store, err := account.NewFileStore(t.TempDir())
 	if err != nil {

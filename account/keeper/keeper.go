@@ -37,7 +37,21 @@ const (
 	FailureCheckFailed = "check_failed"
 	// FailureInvalidInput means the check input could not be built.
 	FailureInvalidInput = "invalid_check_input"
+
+	// AlertLoginRequired means the account needs human re-login.
+	AlertLoginRequired = "login_required"
+	// AlertCheckFailures means consecutive check failures reached the threshold.
+	AlertCheckFailures = "check_failures"
 )
+
+// Alert is emitted when an account needs attention.
+type Alert struct {
+	AccountID string
+	Kind      string
+	Message   string
+	Failures  int
+	At        time.Time
+}
 
 // Options configures a Keeper.
 type Options struct {
@@ -53,8 +67,17 @@ type Options struct {
 	Interval time.Duration
 	// MaxJitter adds a random delay in [0, MaxJitter] to each Run cycle.
 	MaxJitter time.Duration
+	// MaxBackoff caps per-account failure backoff. Zero uses 6 * Interval
+	// (or one hour when Interval is zero).
+	MaxBackoff time.Duration
+	// AlertAfter is the consecutive failure count that emits an alert.
+	// Zero uses 3.
+	AlertAfter int
 	// OnResults is called after each successful RunOnce cycle.
 	OnResults func([]CheckResult)
+	// OnAlert is called when an account needs attention. It must be fast and
+	// must not call back into the Keeper.
+	OnAlert func(Alert)
 }
 
 // CheckResult is the outcome of one account health check.
@@ -71,15 +94,18 @@ type CheckResult struct {
 // configured with human.Unavailable for background runs so a check never blocks
 // waiting for QR input; the returned CheckResult carries the human request.
 type Keeper struct {
-	store     account.Store
-	engine    *engine.Engine
-	workflow  string
-	input     func(account.Account) (json.RawMessage, error)
-	now       func() time.Time
-	interval  time.Duration
-	maxJitter time.Duration
-	onResults func([]CheckResult)
-	mu        sync.Mutex
+	store      account.Store
+	engine     *engine.Engine
+	workflow   string
+	input      func(account.Account) (json.RawMessage, error)
+	now        func() time.Time
+	interval   time.Duration
+	maxJitter  time.Duration
+	maxBackoff time.Duration
+	alertAfter int
+	onResults  func([]CheckResult)
+	onAlert    func(Alert)
+	mu         sync.Mutex
 }
 
 // ErrInvalidKeeper reports invalid Keeper configuration.
@@ -96,8 +122,23 @@ func New(opts Options) (*Keeper, error) {
 	if opts.Workflow == "" {
 		return nil, fmt.Errorf("%w: workflow is required", ErrInvalidKeeper)
 	}
-	if opts.Interval < 0 || opts.MaxJitter < 0 {
-		return nil, fmt.Errorf("%w: interval and max jitter must not be negative", ErrInvalidKeeper)
+	if opts.Interval < 0 || opts.MaxJitter < 0 || opts.MaxBackoff < 0 {
+		return nil, fmt.Errorf("%w: interval, max jitter and max backoff must not be negative", ErrInvalidKeeper)
+	}
+	if opts.AlertAfter < 0 {
+		return nil, fmt.Errorf("%w: alert_after must not be negative", ErrInvalidKeeper)
+	}
+	maxBackoff := opts.MaxBackoff
+	if maxBackoff == 0 {
+		if opts.Interval > 0 {
+			maxBackoff = opts.Interval * 6
+		} else {
+			maxBackoff = time.Hour
+		}
+	}
+	alertAfter := opts.AlertAfter
+	if alertAfter == 0 {
+		alertAfter = 3
 	}
 	input := opts.Input
 	if input == nil {
@@ -108,14 +149,17 @@ func New(opts Options) (*Keeper, error) {
 		now = time.Now
 	}
 	return &Keeper{
-		store:     opts.Store,
-		engine:    opts.Engine,
-		workflow:  opts.Workflow,
-		input:     input,
-		now:       now,
-		interval:  opts.Interval,
-		maxJitter: opts.MaxJitter,
-		onResults: opts.OnResults,
+		store:      opts.Store,
+		engine:     opts.Engine,
+		workflow:   opts.Workflow,
+		input:      input,
+		now:        now,
+		interval:   opts.Interval,
+		maxJitter:  opts.MaxJitter,
+		maxBackoff: maxBackoff,
+		alertAfter: alertAfter,
+		onResults:  opts.OnResults,
+		onAlert:    opts.OnAlert,
 	}, nil
 }
 
@@ -194,6 +238,9 @@ func (k *Keeper) RunOnce(ctx context.Context) ([]CheckResult, error) {
 		if item.Status != account.StatusActive {
 			continue
 		}
+		if item.NextCheckAt != nil && item.NextCheckAt.After(k.now().UTC()) {
+			continue
+		}
 		result := CheckResult{AccountID: item.ID}
 		input, inputErr := k.input(item)
 		if inputErr != nil {
@@ -240,7 +287,9 @@ func (k *Keeper) markVerified(item *account.Account) {
 	item.Status = account.StatusActive
 	item.LastCheckAt = &now
 	item.LastVerifiedAt = &now
+	item.NextCheckAt = nil
 	item.ReauthRequiredAt = nil
+	item.CheckFailures = 0
 	item.FailureReason = ""
 }
 
@@ -249,13 +298,61 @@ func (k *Keeper) markReauth(item *account.Account) {
 	item.Status = account.StatusReauthRequired
 	item.LastCheckAt = &now
 	item.ReauthRequiredAt = &now
+	item.NextCheckAt = nil
 	item.FailureReason = FailureLoginRequired
+	k.raiseAlert(item, AlertLoginRequired, FailureLoginRequired, item.CheckFailures)
 }
 
 func (k *Keeper) recordFailure(item *account.Account, reason string) {
 	now := k.now().UTC()
 	item.LastCheckAt = &now
 	item.FailureReason = reason
+	item.CheckFailures++
+	item.NextCheckAt = timePointer(now.Add(k.backoff(item.CheckFailures)))
+	if item.CheckFailures == k.alertAfter {
+		k.raiseAlert(item, AlertCheckFailures, reason, item.CheckFailures)
+	}
+}
+
+func (k *Keeper) backoff(failures int) time.Duration {
+	base := k.interval
+	if base <= 0 {
+		base = time.Minute
+	}
+	if failures <= 1 {
+		return minDuration(base, k.maxBackoff)
+	}
+	exponent := failures - 1
+	if exponent > 8 {
+		exponent = 8
+	}
+	delay := base * time.Duration(1<<exponent)
+	return minDuration(delay, k.maxBackoff)
+}
+
+func minDuration(a, b time.Duration) time.Duration {
+	if b > 0 && a > b {
+		return b
+	}
+	return a
+}
+
+func timePointer(value time.Time) *time.Time {
+	return &value
+}
+
+func (k *Keeper) raiseAlert(item *account.Account, kind, message string, failures int) {
+	now := k.now().UTC()
+	item.LastAlertAt = &now
+	if k.onAlert != nil {
+		k.onAlert(Alert{
+			AccountID: item.ID,
+			Kind:      kind,
+			Message:   message,
+			Failures:  failures,
+			At:        now,
+		})
+	}
 }
 
 func (k *Keeper) save(ctx context.Context, item account.Account) error {

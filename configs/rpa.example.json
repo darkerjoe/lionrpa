@@ -16,6 +16,12 @@
   "keeper": {
     "workflow": "wechat.videos.login",
     "interval": "6h",
-    "max_jitter": "30m"
+    "max_jitter": "30m",
+    "max_backoff": "24h",
+    "alert_after": 3
+  },
+  "api": {
+    "listen": "127.0.0.1:8090",
+    "consumer_id": "dayushijie"
   }
 }

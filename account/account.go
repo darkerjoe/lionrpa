@@ -52,7 +52,10 @@ type Account struct {
 	LastVerifiedAt    *time.Time `json:"last_verified_at,omitempty"`
 	LastUsedAt        *time.Time `json:"last_used_at,omitempty"`
 	LastCheckAt       *time.Time `json:"last_check_at,omitempty"`
+	NextCheckAt       *time.Time `json:"next_check_at,omitempty"`
 	ReauthRequiredAt  *time.Time `json:"reauth_required_at,omitempty"`
+	LastAlertAt       *time.Time `json:"last_alert_at,omitempty"`
+	CheckFailures     int        `json:"check_failures,omitempty"`
 	FailureReason     string     `json:"failure_reason,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`

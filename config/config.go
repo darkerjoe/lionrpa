@@ -57,6 +57,15 @@ type File struct {
 	Account AccountConfig `json:"account"`
 	Browser BrowserConfig `json:"browser"`
 	Keeper  KeeperConfig  `json:"keeper"`
+	API     APIConfig     `json:"api"`
+}
+
+// APIConfig configures the optional account HTTP API listener. ConsumerID is
+// the project/consumer scope served by this API instance. The bearer token is
+// sensitive and must be supplied separately by environment or Secret Manager.
+type APIConfig struct {
+	Listen     string `json:"listen"`
+	ConsumerID string `json:"consumer_id"`
 }
 
 // AccountConfig selects the persistent account metadata store.
@@ -80,9 +89,11 @@ type BrowserConfig struct {
 
 // KeeperConfig configures the periodic account health checker.
 type KeeperConfig struct {
-	Workflow  string   `json:"workflow"`
-	Interval  Duration `json:"interval"`
-	MaxJitter Duration `json:"max_jitter"`
+	Workflow   string   `json:"workflow"`
+	Interval   Duration `json:"interval"`
+	MaxJitter  Duration `json:"max_jitter"`
+	MaxBackoff Duration `json:"max_backoff"`
+	AlertAfter int      `json:"alert_after"`
 }
 
 // LoadFile reads, parses and validates a RPA runtime configuration file.
@@ -143,11 +154,20 @@ func (c File) Validate() error {
 	if c.Keeper.MaxJitter < 0 {
 		return errors.New("config: keeper.max_jitter must not be negative")
 	}
+	if c.Keeper.MaxBackoff < 0 {
+		return errors.New("config: keeper.max_backoff must not be negative")
+	}
+	if c.Keeper.AlertAfter < 0 {
+		return errors.New("config: keeper.alert_after must not be negative")
+	}
 	if c.Keeper.Workflow != "" && c.Keeper.Interval <= 0 {
 		return errors.New("config: keeper.interval must be positive when keeper.workflow is set")
 	}
-	if c.Keeper.Workflow == "" && (c.Keeper.Interval > 0 || c.Keeper.MaxJitter > 0) {
-		return errors.New("config: keeper.workflow is required when keeper timing is configured")
+	if c.Keeper.Workflow == "" && (c.Keeper.Interval > 0 || c.Keeper.MaxJitter > 0 || c.Keeper.MaxBackoff > 0 || c.Keeper.AlertAfter > 0) {
+		return errors.New("config: keeper.workflow is required when keeper timing or alerts are configured")
+	}
+	if (c.API.Listen == "") != (c.API.ConsumerID == "") {
+		return errors.New("config: api.listen and api.consumer_id must be configured together")
 	}
 	return nil
 }
