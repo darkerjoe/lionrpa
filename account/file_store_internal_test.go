@@ -48,6 +48,30 @@ func TestValidateAccountBranches(t *testing.T) {
 	}
 }
 
+func TestFileStoreZeroValueAndIgnoredEntries(t *testing.T) {
+	var zero FileStore
+	if err := zero.Close(); err != nil {
+		t.Fatalf("zero-value Close: %v", err)
+	}
+
+	dir := t.TempDir()
+	store, err := NewFileStore(dir)
+	if err != nil {
+		t.Fatalf("NewFileStore: %v", err)
+	}
+	defer store.Close()
+	if err := os.Mkdir(filepath.Join(dir, accountDirName, "ignored-dir"), 0o700); err != nil {
+		t.Fatalf("mkdir ignored dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, accountDirName, "ignored.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatalf("write ignored entry: %v", err)
+	}
+	list, err := store.List(context.Background())
+	if err != nil || len(list) != 0 {
+		t.Fatalf("List = %#v, %v", list, err)
+	}
+}
+
 func TestFileStoreInternalErrorBranches(t *testing.T) {
 	store, err := NewFileStore(t.TempDir())
 	if err != nil {
