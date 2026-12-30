@@ -50,6 +50,10 @@ func TestLoadValidConfig(t *testing.T) {
 	if cfg.Keeper.Interval.Std() != 6*time.Hour || cfg.Keeper.MaxJitter.Std() != 30*time.Minute {
 		t.Fatalf("keeper = %+v", cfg.Keeper)
 	}
+	withBOM := append([]byte{0xEF, 0xBB, 0xBF}, []byte(validJSON)...)
+	if _, err := config.Load(withBOM); err != nil {
+		t.Fatalf("Load with UTF-8 BOM: %v", err)
+	}
 }
 
 func TestLoadFileAndExample(t *testing.T) {

@@ -100,6 +100,7 @@ func LoadFile(path string) (File, error) {
 
 // Load parses and validates a RPA runtime configuration document.
 func Load(data []byte) (File, error) {
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	var cfg File
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()

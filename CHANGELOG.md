@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.5.1 - 2026-12-30
+
+- config 加载器接受 UTF-8 BOM；
+- 移除 account 文件存储测试中的 nil receiver/context 用法；
+- 不改变公共 API。
+
 ## 0.5.0 - 2026-12-30
 
 - 新增 `config` 包：JSON 运行时配置加载、duration 解析、未知字段/非法值 fail-fast；
