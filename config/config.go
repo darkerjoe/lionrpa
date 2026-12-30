@@ -75,12 +75,23 @@ type WorkerConfig struct {
 	RetryBackoff Duration `json:"retry_backoff"`
 }
 
-// APIConfig configures the optional account HTTP API listener. ConsumerID is
-// the project/consumer scope served by this API instance. The bearer token is
-// sensitive and must be supplied separately by environment or Secret Manager.
+// APIConsumerConfig maps one service token environment variable to a consumer.
+// TokenEnv contains the environment variable name, never the token value.
+type APIConsumerConfig struct {
+	ID       string `json:"id"`
+	TokenEnv string `json:"token_env"`
+}
+
+// APIConfig configures the optional account/task HTTP API listener.
+// ConsumerID is the legacy single-consumer scope paired with RPA_API_TOKEN.
+// Consumers enables multiple service credentials; each token is read from its
+// configured environment variable.
 type APIConfig struct {
-	Listen     string `json:"listen"`
-	ConsumerID string `json:"consumer_id"`
+	Listen             string              `json:"listen"`
+	ConsumerID         string              `json:"consumer_id"`
+	Consumers          []APIConsumerConfig `json:"consumers"`
+	AuditPath          string              `json:"audit_path"`
+	RateLimitPerMinute int                 `json:"rate_limit_per_minute"`
 }
 
 // AccountConfig selects the persistent account metadata store and the
@@ -190,8 +201,30 @@ func (c File) Validate() error {
 	if c.Keeper.Workflow == "" && (c.Keeper.Interval > 0 || c.Keeper.MaxJitter > 0 || c.Keeper.MaxBackoff > 0 || c.Keeper.AlertAfter > 0) {
 		return errors.New("config: keeper.workflow is required when keeper timing or alerts are configured")
 	}
-	if (c.API.Listen == "") != (c.API.ConsumerID == "") {
-		return errors.New("config: api.listen and api.consumer_id must be configured together")
+	if len(c.API.Consumers) == 0 {
+		if (c.API.Listen == "") != (c.API.ConsumerID == "") {
+			return errors.New("config: api.listen and api.consumer_id must be configured together")
+		}
+	} else {
+		if c.API.Listen == "" {
+			return errors.New("config: api.listen is required when api.consumers is configured")
+		}
+		if c.API.ConsumerID != "" {
+			return errors.New("config: api.consumer_id cannot be combined with api.consumers")
+		}
+		seen := make(map[string]bool, len(c.API.Consumers))
+		for _, consumer := range c.API.Consumers {
+			if consumer.ID == "" || consumer.TokenEnv == "" {
+				return errors.New("config: each api consumer requires id and token_env")
+			}
+			if seen[consumer.ID] {
+				return errors.New("config: duplicate api consumer id")
+			}
+			seen[consumer.ID] = true
+		}
+	}
+	if c.API.RateLimitPerMinute < 0 {
+		return errors.New("config: api.rate_limit_per_minute must not be negative")
 	}
 	if c.Worker.Lease < 0 || c.Worker.PollInterval < 0 || c.Worker.RetryBackoff < 0 {
 		return errors.New("config: worker durations must not be negative")

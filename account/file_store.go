@@ -30,6 +30,9 @@ const (
 	accountIDPrefix = "acc-"
 	profileIDPrefix = "prof-"
 	randomBytes     = 16
+	storeLockPath   = accountDirName + "/.lock"
+	storeLockStale  = 30 * time.Second
+	storeLockRetry  = 10 * time.Millisecond
 )
 
 var (
@@ -45,7 +48,8 @@ var (
 //   - IDs and file names are generated and validated; user input is never used
 //     as a path component;
 //   - all reads and writes are confined to an os.Root opened for the store root;
-//   - writes are serialized in-process and use a temp file + rename;
+//   - writes use a temp file + rename; Update/Delete serialize across processes
+//     with a short-lived lock file;
 //   - account metadata contains no cookies, tokens, QR code images or passwords.
 type FileStore struct {
 	root *os.Root
@@ -209,6 +213,11 @@ func (s *FileStore) Update(ctx context.Context, account Account) (Account, error
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.acquireStoreLock(ctx)
+	if err != nil {
+		return Account{}, err
+	}
+	defer unlock()
 	current, err := s.Get(ctx, account.ID)
 	if err != nil {
 		return Account{}, err
@@ -261,7 +270,12 @@ func (s *FileStore) Delete(ctx context.Context, id string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err := s.root.Remove(accountPath(id))
+	unlock, err := s.acquireStoreLock(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	err = s.root.Remove(accountPath(id))
 	if errors.Is(err, fs.ErrNotExist) {
 		return ErrNotFound
 	}
@@ -269,6 +283,35 @@ func (s *FileStore) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("delete account: %w", err)
 	}
 	return nil
+}
+
+func (s *FileStore) acquireStoreLock(ctx context.Context) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for {
+		file, err := s.root.OpenFile(storeLockPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			_ = file.Close()
+			return func() { _ = s.root.Remove(storeLockPath) }, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, fmt.Errorf("acquire account store lock: %w", err)
+		}
+		if info, statErr := s.root.Stat(storeLockPath); statErr == nil && time.Since(info.ModTime()) > storeLockStale {
+			_ = s.root.Remove(storeLockPath)
+			continue
+		}
+		timer := time.NewTimer(storeLockRetry)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				<-timer.C
+			}
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 func validateAccount(account Account) error {

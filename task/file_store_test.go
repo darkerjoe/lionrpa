@@ -118,6 +118,45 @@ func TestFileStoreCancelAndConcurrentClaim(t *testing.T) {
 	}
 }
 
+func TestFileStorePriorityAndResume(t *testing.T) {
+	store, err := task.NewFileStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewFileStore: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	low, err := store.Enqueue(ctx, task.NewTask{Workflow: "test.low", Priority: 1})
+	if err != nil {
+		t.Fatalf("Enqueue low: %v", err)
+	}
+	high, err := store.Enqueue(ctx, task.NewTask{Workflow: "test.high", Priority: 10})
+	if err != nil {
+		t.Fatalf("Enqueue high: %v", err)
+	}
+	claimed, ok, err := store.Claim(ctx, "worker", time.Minute)
+	if err != nil || !ok || claimed.ID != high.ID {
+		t.Fatalf("priority Claim = %+v, %v, %v", claimed, ok, err)
+	}
+	claimed.Status = task.StatusNeedsHuman
+	if _, err := store.Update(ctx, claimed); err != nil {
+		t.Fatalf("Update needs_human: %v", err)
+	}
+	resumed, err := store.Resume(ctx, high.ID)
+	if err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	if resumed.Status != task.StatusPending || resumed.Attempts != 0 || resumed.Error != "" {
+		t.Fatalf("resumed = %+v", resumed)
+	}
+	if _, err := store.Resume(ctx, low.ID); !errors.Is(err, task.ErrNotResumable) {
+		t.Fatalf("Resume low error = %v", err)
+	}
+	events := resumed.Events
+	if len(events) < 4 || events[len(events)-1].Type != "resumed" || events[len(events)-2].Type != string(task.StatusNeedsHuman) {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
 func TestFileStoreReclaimsExpiredLeaseAndRejectsInvalidTasks(t *testing.T) {
 	store, err := task.NewFileStore(t.TempDir())
 	if err != nil {

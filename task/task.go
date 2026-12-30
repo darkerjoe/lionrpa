@@ -35,12 +35,22 @@ const (
 	StatusCancelled Status = "cancelled"
 )
 
+// Event is one durable task lifecycle record.
+type Event struct {
+	At       time.Time `json:"at"`
+	Type     string    `json:"type"`
+	Status   Status    `json:"status"`
+	Attempts int       `json:"attempts"`
+	Message  string    `json:"message,omitempty"`
+}
+
 // Task is one durable workflow invocation.
 type Task struct {
 	ID          string          `json:"id"`
 	ConsumerID  string          `json:"consumer_id,omitempty"`
 	Workflow    string          `json:"workflow"`
 	Input       json.RawMessage `json:"input,omitempty"`
+	Priority    int             `json:"priority,omitempty"`
 	Status      Status          `json:"status"`
 	Attempts    int             `json:"attempts"`
 	MaxAttempts int             `json:"max_attempts"`
@@ -53,6 +63,7 @@ type Task struct {
 	UpdatedAt   time.Time       `json:"updated_at"`
 	StartedAt   *time.Time      `json:"started_at,omitempty"`
 	FinishedAt  *time.Time      `json:"finished_at,omitempty"`
+	Events      []Event         `json:"events,omitempty"`
 }
 
 // NewTask describes a task to enqueue.
@@ -60,6 +71,7 @@ type NewTask struct {
 	ConsumerID  string
 	Workflow    string
 	Input       json.RawMessage
+	Priority    int
 	MaxAttempts int
 	RunAfter    time.Time
 }
@@ -73,6 +85,7 @@ type Store interface {
 	Claim(ctx context.Context, owner string, lease time.Duration) (Task, bool, error)
 	Update(ctx context.Context, task Task) (Task, error)
 	Cancel(ctx context.Context, id string) (Task, error)
+	Resume(ctx context.Context, id string) (Task, error)
 }
 
 var (
@@ -82,4 +95,6 @@ var (
 	ErrInvalid = errors.New("rpa: invalid task")
 	// ErrNotCancellable reports that a task is already running or terminal.
 	ErrNotCancellable = errors.New("rpa: task is not cancellable")
+	// ErrNotResumable reports that a task is not waiting for human input.
+	ErrNotResumable = errors.New("rpa: task is not resumable")
 )

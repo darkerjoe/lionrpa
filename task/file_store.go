@@ -121,11 +121,15 @@ func (s *FileStore) Enqueue(ctx context.Context, input NewTask) (Task, error) {
 			ConsumerID:  input.ConsumerID,
 			Workflow:    input.Workflow,
 			Input:       append(json.RawMessage(nil), input.Input...),
+			Priority:    input.Priority,
 			Status:      StatusPending,
 			MaxAttempts: maxAttempts,
 			RunAfter:    runAfter,
 			CreatedAt:   now,
 			UpdatedAt:   now,
+			Events: []Event{{
+				At: now, Type: "enqueued", Status: StatusPending,
+			}},
 		}
 		path := taskPath(id)
 		if _, err := s.root.Stat(path); err == nil {
@@ -198,6 +202,9 @@ func (s *FileStore) Claim(ctx context.Context, owner string, lease time.Duration
 		return Task{}, false, err
 	}
 	sort.Slice(tasks, func(i, j int) bool {
+		if tasks[i].Priority != tasks[j].Priority {
+			return tasks[i].Priority > tasks[j].Priority
+		}
 		if !tasks[i].RunAfter.Equal(tasks[j].RunAfter) {
 			return tasks[i].RunAfter.Before(tasks[j].RunAfter)
 		}
@@ -218,6 +225,9 @@ func (s *FileStore) Claim(ctx context.Context, owner string, lease time.Duration
 		if item.StartedAt == nil {
 			item.StartedAt = &now
 		}
+		item.Events = append(item.Events, Event{
+			At: now, Type: "claimed", Status: StatusRunning, Attempts: item.Attempts,
+		})
 		if err := s.writeLocked(item); err != nil {
 			return Task{}, false, err
 		}
@@ -255,13 +265,56 @@ func (s *FileStore) Cancel(ctx context.Context, id string) (Task, error) {
 	item.LeaseUntil = time.Time{}
 	item.Error = "cancelled"
 	item.UpdatedAt = now
+	item.Events = append(item.Events, Event{
+		At: now, Type: "cancelled", Status: StatusCancelled, Attempts: item.Attempts,
+	})
 	if err := s.writeLocked(item); err != nil {
 		return Task{}, err
 	}
 	return item, nil
 }
 
-// acquireLock serializes Claim/Update/Cancel across processes using a lock file.
+// Resume requeues a needs_human task with a fresh attempt budget.
+func (s *FileStore) Resume(ctx context.Context, id string) (Task, error) {
+	if err := ctxErr(ctx); err != nil {
+		return Task{}, err
+	}
+	if !taskIDPattern.MatchString(id) {
+		return Task{}, fmt.Errorf("%w: invalid task ID", ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.acquireLock(ctx)
+	if err != nil {
+		return Task{}, err
+	}
+	defer unlock()
+	item, err := s.readLocked(id)
+	if err != nil {
+		return Task{}, err
+	}
+	if item.Status != StatusNeedsHuman {
+		return Task{}, fmt.Errorf("%w: status %s", ErrNotResumable, item.Status)
+	}
+	now := time.Now().UTC()
+	item.Status = StatusPending
+	item.Attempts = 0
+	item.RunAfter = now
+	item.LeaseOwner = ""
+	item.LeaseUntil = time.Time{}
+	item.FinishedAt = nil
+	item.Error = ""
+	item.UpdatedAt = now
+	item.Events = append(item.Events, Event{
+		At: now, Type: "resumed", Status: StatusPending, Attempts: 0,
+	})
+	if err := s.writeLocked(item); err != nil {
+		return Task{}, err
+	}
+	return item, nil
+}
+
+// acquireLock serializes Claim/Update/Cancel/Resume across processes using a lock file.
 func (s *FileStore) acquireLock(ctx context.Context) (func(), error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -311,8 +364,15 @@ func (s *FileStore) Update(ctx context.Context, input Task) (Task, error) {
 	if err != nil {
 		return Task{}, err
 	}
+	now := time.Now().UTC()
 	input.CreatedAt = current.CreatedAt
-	input.UpdatedAt = time.Now().UTC()
+	input.UpdatedAt = now
+	input.Events = current.Events
+	if input.Status != current.Status {
+		input.Events = append(input.Events, Event{
+			At: now, Type: string(input.Status), Status: input.Status, Attempts: input.Attempts, Message: input.Error,
+		})
+	}
 	if err := validateTask(input); err != nil {
 		return Task{}, err
 	}

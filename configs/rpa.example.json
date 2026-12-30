@@ -24,7 +24,9 @@
   },
   "api": {
     "listen": "127.0.0.1:8090",
-    "consumer_id": "dayushijie"
+    "consumer_id": "dayushijie",
+    "audit_path": "C:\\rpa-data\\audit\\wechat-api.jsonl",
+    "rate_limit_per_minute": 120
   },
   "tasks": {
     "store_root": "C:\\rpa-data"

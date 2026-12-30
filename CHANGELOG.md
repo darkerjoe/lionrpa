@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.11.0 - 2026-12-30
+
+- 账号文件注册表 Update/Delete 增加跨进程文件锁，避免多进程覆盖；Create/Get/List 保持原子文件语义；
+- 任务支持 `priority`（高值优先）、`needs_human` 状态 `Resume`、生命周期 `events`；
+- `task.Store` 增加 `Resume`，新增 `task.ErrNotResumable`；
+- `config.api` 增加多 consumer 服务凭据配置（`consumers[].token_env`）、审计路径和每分钟限流；
+- 向后兼容 `api.consumer_id` + `RPA_API_TOKEN` 单 consumer 配置。
+
 ## 0.10.0 - 2026-12-30
 
 - 新增 `account.Locker`/`account.Lease` 与 `account.FileLocker`：账号 Profile 跨进程文件锁，租约 + 心跳，陈旧锁清理；
