@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.18.0 - 2027-01-01
+
+- 新增 `ops/backup`、`lionrpa-backup`、`lionrpa-restore`：
+  - 备份 accounts/tasks/datasets/browser/audit，默认包含 browser Profile；
+  - manifest 记录每个文件的 size/SHA-256/mode/modtime；
+  - 跳过锁文件、临时任务/数据集文件、Chrome Singleton 锁和符号链接；
+  - 恢复前验证全部文件哈希；
+  - 非空目标默认拒绝；`-force` 将旧目标重命名为 `.pre-restore-<timestamp>`；
+  - 恢复失败时执行 best-effort 回滚；
+  - 真实备份验证：accounts/tasks/datasets/audit 4 个 root、341 个文件、0 warning（browser 另由测试覆盖）。
+- 备份目录默认 0700、文件 0600；命令不内置加密，要求放在受控加密存储上。
+
 ## 0.17.0 - 2027-01-01
 
 - 新增 `lionrpa-status` 命令和 `ops/status` 包：
