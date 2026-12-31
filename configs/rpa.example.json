@@ -40,5 +40,9 @@
   },
   "datasets": {
     "store_root": "C:\\rpa-data\\datasets"
+  },
+  "notifications": {
+    "webhook_url_env": "",
+    "webhook_secret_env": ""
   }
 }

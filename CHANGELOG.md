@@ -1,5 +1,15 @@
 # 变更记录
 
+## 0.16.0 - 2027-01-01
+
+- 新增 `notify` 运维 webhook 通知包：
+  - 支持 `task.failed`、`task.needs_human`、`account.alert` 事件；
+  - HMAC-SHA256 签名、3 次重试、5s 单次超时、4xx 非重试；
+  - 通知不包含 workflow input/output 或凭证；
+- config 新增 `notifications.webhook_url_env` / `notifications.webhook_secret_env`，两者必须同时配置或同时留空；
+- WeChat/XHS task worker 在任务失败或 needs_human 时发送通知；
+- `wechat-account-keeper` 在账号告警时发送通知。
+
 ## 0.15.0 - 2027-01-01
 
 - canonical 数据集写入时按冻结 JSON Schema 校验；schema 内部 JSON 类型先归一化，避免 Go `[]string` 等类型误判；

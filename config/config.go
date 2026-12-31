@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -54,13 +55,21 @@ func (d Duration) Std() time.Duration {
 
 // File is the RPA runtime configuration. It contains no credentials.
 type File struct {
-	Account  AccountConfig  `json:"account"`
-	Browser  BrowserConfig  `json:"browser"`
-	Keeper   KeeperConfig   `json:"keeper"`
-	API      APIConfig      `json:"api"`
-	Tasks    TasksConfig    `json:"tasks"`
-	Worker   WorkerConfig   `json:"worker"`
-	Datasets DatasetsConfig `json:"datasets"`
+	Account       AccountConfig       `json:"account"`
+	Browser       BrowserConfig       `json:"browser"`
+	Keeper        KeeperConfig        `json:"keeper"`
+	API           APIConfig           `json:"api"`
+	Tasks         TasksConfig         `json:"tasks"`
+	Worker        WorkerConfig        `json:"worker"`
+	Datasets      DatasetsConfig      `json:"datasets"`
+	Notifications NotificationsConfig `json:"notifications"`
+}
+
+// NotificationsConfig selects the webhook URL and HMAC secret environment
+// variables. Empty fields disable notifications.
+type NotificationsConfig struct {
+	WebhookURLEnv    string `json:"webhook_url_env"`
+	WebhookSecretEnv string `json:"webhook_secret_env"`
 }
 
 // DatasetsConfig selects the canonical dataset store.
@@ -235,6 +244,11 @@ func (c File) Validate() error {
 	}
 	if c.Worker.Lease < 0 || c.Worker.PollInterval < 0 || c.Worker.RetryBackoff < 0 {
 		return errors.New("config: worker durations must not be negative")
+	}
+	urlEnv := strings.TrimSpace(c.Notifications.WebhookURLEnv)
+	secretEnv := strings.TrimSpace(c.Notifications.WebhookSecretEnv)
+	if (urlEnv == "") != (secretEnv == "") {
+		return errors.New("config: notifications.webhook_url_env and notifications.webhook_secret_env must be configured together")
 	}
 	return nil
 }

@@ -129,6 +129,28 @@ func TestLoadMultiConsumerAPIConfig(t *testing.T) {
 	}
 }
 
+func TestNotificationsConfig(t *testing.T) {
+	body := `{
+  "account": {"store_root": "C:\\rpa-data"},
+  "browser": {"user_data_root": "C:\\rpa-data\\browser"},
+  "notifications": {
+    "webhook_url_env": "LIONRPA_WEBHOOK_URL",
+    "webhook_secret_env": "LIONRPA_WEBHOOK_SECRET"
+  }
+}`
+	cfg, err := config.Load([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Notifications.WebhookURLEnv != "LIONRPA_WEBHOOK_URL" || cfg.Notifications.WebhookSecretEnv != "LIONRPA_WEBHOOK_SECRET" {
+		t.Fatalf("notifications = %+v", cfg.Notifications)
+	}
+	bad := strings.Replace(body, `"webhook_secret_env": "LIONRPA_WEBHOOK_SECRET"`, `"webhook_secret_env": ""`, 1)
+	if _, err := config.Load([]byte(bad)); err == nil {
+		t.Fatal("partial notification configuration accepted")
+	}
+}
+
 func TestLoadRejectsInvalidConfig(t *testing.T) {
 	cases := []struct {
 		name string
