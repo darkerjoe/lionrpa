@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.14.0 - 2027-01-01
+
+- canonical 契约 v1 扩展三个 WeChat 数据集：`wechat.leader`、`wechat.leader_product`、`wechat.merchant`；
+- 新增 WeChat store workflow 投影：`wechat.leaders.crawl`、`wechat.leader_products.crawl`、`wechat.merchants.crawl`；
+- canonical store 增加来源截断覆盖元数据（`.meta/<dataset>.json`），保留上游例如 157/161 的 truncated 信息，避免 API 误报 complete；
+- dataset API 增加按 consumer 限流和 JSONL 审计日志，复用 `api.rate_limit_per_minute` / `api.audit_path`；
+- API 示例 consumer 改为通用的 `example-consumer`；`consumer_id` 是 API 调用方身份（鉴权/限流/审计），不是业务项目名。
+
 ## 0.13.0 - 2027-01-01
 
 - 新增 `dataset` canonical 采集契约 v1：

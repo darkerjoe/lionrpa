@@ -148,6 +148,46 @@ func TestFileStoreNotFound(t *testing.T) {
 	}
 }
 
+func TestFileStoreTracksSourceTruncation(t *testing.T) {
+	store, err := OpenFileStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	total := 10
+	item := fullVideoNote(CanonicalID("xiaohongshu", "note", "truncated"), "truncated")
+	envelope := Envelope{
+		Contract: ContractVersion, CollectedAt: time.Now(), Source: Source{Workflow: "test.workflow"},
+		Datasets: []Dataset{{
+			Name: DatasetXiaohongshuNote, SchemaVersion: "1.0.0",
+			Coverage: Coverage{Returned: 1, Total: &total, Truncated: true},
+			Items:    []map[string]any{item},
+		}},
+	}
+	if err := store.Upsert(ctx, envelope); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.List(ctx, DatasetXiaohongshuNote, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !list.Coverage.Truncated || list.Coverage.Complete || list.Coverage.Total == nil || *list.Coverage.Total != 10 {
+		t.Fatalf("truncated coverage = %#v", list.Coverage)
+	}
+
+	envelope.Datasets[0].Coverage = Coverage{Returned: 1, Total: intPtr(1), Truncated: false}
+	if err := store.Upsert(ctx, envelope); err != nil {
+		t.Fatal(err)
+	}
+	list, err = store.List(ctx, DatasetXiaohongshuNote, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.Coverage.Truncated || !list.Coverage.Complete || list.Coverage.Total == nil || *list.Coverage.Total != 1 {
+		t.Fatalf("cleared coverage = %#v", list.Coverage)
+	}
+}
+
 func TestFileStoreListPagination(t *testing.T) {
 	store, err := OpenFileStore(t.TempDir(), nil)
 	if err != nil {

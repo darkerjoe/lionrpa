@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -41,7 +43,7 @@ func TestDatasetAPIAuthAndQueries(t *testing.T) {
 	if err := store.Upsert(ctx, wechat); err != nil {
 		t.Fatal(err)
 	}
-	server, err := New(Options{Store: store, Consumers: []ConsumerCredential{{ID: "dayushijie", Token: "secret"}}})
+	server, err := New(Options{Store: store, Consumers: []ConsumerCredential{{ID: "example-consumer", Token: "secret"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +103,59 @@ func TestDatasetAPIAuthAndQueries(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown status = %d", rec.Code)
+	}
+}
+
+func TestDatasetAPIRateLimitAndAudit(t *testing.T) {
+	store, err := dataset.OpenFileStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auditPath := filepath.Join(t.TempDir(), "audit", "dataset-api.jsonl")
+	server, err := New(Options{
+		Store:              store,
+		Consumers:          []ConsumerCredential{{ID: "example-consumer", Token: "secret"}},
+		AuditPath:          auditPath,
+		RateLimitPerMinute: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := server.Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("health status = %d", rec.Code)
+	}
+
+	request := func() int {
+		req := httptest.NewRequest(http.MethodGet, "/datasets?name=xiaohongshu.note", nil)
+		req.Header.Set("Authorization", "Bearer secret")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if status := request(); status != http.StatusOK {
+		t.Fatalf("first status = %d", status)
+	}
+	if status := request(); status != http.StatusTooManyRequests {
+		t.Fatalf("second status = %d", status)
+	}
+	if err := server.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(auditPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("audit lines = %d: %s", len(lines), data)
+	}
+	if !strings.Contains(lines[0], `"status":200`) || !strings.Contains(lines[1], `"status":429`) {
+		t.Fatalf("audit = %s", data)
 	}
 }
 

@@ -118,6 +118,9 @@ func (s *FileStore) Upsert(ctx context.Context, env Envelope) error {
 				return err
 			}
 		}
+		if err := s.updateSourceCoverage(ctx, dataset.Name, sourceWorkflow(env.Source), dataset.Coverage.Total, dataset.Coverage.Truncated, env.CollectedAt); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -280,8 +283,15 @@ func (s *FileStore) List(ctx context.Context, datasetName string, limit, offset 
 		}
 	}
 	sort.Strings(missing)
-	truncated := end-offset < total
+	sourceTruncated, sourceTotal, err := s.sourceTruncation(datasetName)
+	if err != nil {
+		return Dataset{}, err
+	}
+	truncated := end-offset < total || sourceTruncated
 	totalValue := total
+	if sourceTotal != nil && *sourceTotal > totalValue {
+		totalValue = *sourceTotal
+	}
 	dataset := Dataset{
 		Name:          def.Name,
 		SchemaVersion: def.SchemaVersion,

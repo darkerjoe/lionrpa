@@ -63,11 +63,16 @@ func run(rpaConfigPath string, logger *slog.Logger) error {
 		return err
 	}
 	apiServer, err := datasetapi.New(datasetapi.Options{
-		Store: store, Consumers: consumers, Logger: logger,
+		Store:              store,
+		Consumers:          consumers,
+		Logger:             logger,
+		AuditPath:          cfg.API.AuditPath,
+		RateLimitPerMinute: cfg.API.RateLimitPerMinute,
 	})
 	if err != nil {
 		return err
 	}
+	defer func() { _ = apiServer.Close() }()
 	listener, err := net.Listen("tcp", cfg.API.DatasetListen)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", cfg.API.DatasetListen, err)

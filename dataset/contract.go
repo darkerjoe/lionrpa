@@ -27,6 +27,12 @@ const (
 	DatasetXiaohongshuComment = "xiaohongshu.comment"
 	// DatasetWechatVideo is a normalized WeChat Channels video.
 	DatasetWechatVideo = "wechat.video"
+	// DatasetWechatLeader is a WeChat store leader (机构/团长) record.
+	DatasetWechatLeader = "wechat.leader"
+	// DatasetWechatLeaderProduct is a WeChat store leader-product record.
+	DatasetWechatLeaderProduct = "wechat.leader_product"
+	// DatasetWechatMerchant is a WeChat store merchant record.
+	DatasetWechatMerchant = "wechat.merchant"
 )
 
 // Source describes where an observation came from. Workflow fields are
@@ -88,9 +94,12 @@ func Now() time.Time { return time.Now().UTC() }
 // DefinitionsV1 returns the frozen v1 contract definitions.
 func DefinitionsV1() map[string]Definition {
 	return map[string]Definition{
-		DatasetXiaohongshuNote:    noteDefinition(),
-		DatasetXiaohongshuComment: commentDefinition(),
-		DatasetWechatVideo:        wechatVideoDefinition(),
+		DatasetXiaohongshuNote:     noteDefinition(),
+		DatasetXiaohongshuComment:  commentDefinition(),
+		DatasetWechatVideo:         wechatVideoDefinition(),
+		DatasetWechatLeader:        wechatLeaderDefinition(),
+		DatasetWechatLeaderProduct: wechatLeaderProductDefinition(),
+		DatasetWechatMerchant:      wechatMerchantDefinition(),
 	}
 }
 

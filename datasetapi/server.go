@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -34,9 +35,11 @@ type ConsumerCredential struct {
 
 // Options configures the canonical dataset HTTP API.
 type Options struct {
-	Store     *dataset.FileStore
-	Consumers []ConsumerCredential
-	Logger    *slog.Logger
+	Store              *dataset.FileStore
+	Consumers          []ConsumerCredential
+	Logger             *slog.Logger
+	AuditPath          string
+	RateLimitPerMinute int
 }
 
 // Server serves canonical dataset queries.
@@ -44,6 +47,8 @@ type Server struct {
 	store       *dataset.FileStore
 	credentials map[[32]byte]string
 	logger      *slog.Logger
+	limiter     *rateLimiter
+	audit       *auditLog
 }
 
 // New creates a dataset API server.
@@ -53,6 +58,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if len(opts.Consumers) == 0 {
 		return nil, errors.New("datasetapi: at least one consumer is required")
+	}
+	if opts.RateLimitPerMinute < 0 {
+		return nil, errors.New("datasetapi: rate limit must not be negative")
 	}
 	credentials := make(map[[32]byte]string, len(opts.Consumers))
 	seen := make(map[string]bool, len(opts.Consumers))
@@ -71,22 +79,44 @@ func New(opts Options) (*Server, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &Server{store: opts.Store, credentials: credentials, logger: opts.Logger}, nil
+	audit, err := openAuditLog(opts.AuditPath)
+	if err != nil {
+		return nil, fmt.Errorf("datasetapi: open audit log: %w", err)
+	}
+	return &Server{
+		store:       opts.Store,
+		credentials: credentials,
+		logger:      opts.Logger,
+		limiter:     newRateLimiter(opts.RateLimitPerMinute),
+		audit:       audit,
+	}, nil
 }
 
-// Handler returns the HTTP handler.
+// Close releases the audit log.
+func (s *Server) Close() error {
+	if s == nil || s.audit == nil {
+		return nil
+	}
+	return s.audit.Close()
+}
+
+// Handler returns the HTTP handler. Data endpoints use Bearer
+// authentication, per-consumer rate limiting, and optional audit logging.
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	data := http.NewServeMux()
+	data.HandleFunc("GET /datasets", s.handleDatasets)
+	data.HandleFunc("GET /datasets/{dataset}", s.handleDataset)
+	data.HandleFunc("GET /datasets/{dataset}/{id}", s.handleItem)
+	protected := s.authenticate(s.withAudit(s.rateLimit(data)))
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 	})
-	mux.Handle("GET /datasets", s.auth(http.HandlerFunc(s.handleDatasets)))
-	mux.Handle("GET /datasets/{dataset}", s.auth(http.HandlerFunc(s.handleDataset)))
-	mux.Handle("GET /datasets/{dataset}/{id}", s.auth(http.HandlerFunc(s.handleItem)))
-	return mux
+	root.Handle("/", protected)
+	return root
 }
 
-func (s *Server) auth(next http.Handler) http.Handler {
+func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := strings.TrimSpace(r.Header.Get("Authorization"))
 		const prefix = "Bearer "
@@ -99,11 +129,12 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		if consumer, ok := s.credentials[sha256.Sum256([]byte(token))]; !ok || consumer == "" {
+		consumer, ok := s.credentials[sha256.Sum256([]byte(token))]
+		if !ok || consumer == "" {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(withConsumer(r.Context(), consumer)))
 	})
 }
 

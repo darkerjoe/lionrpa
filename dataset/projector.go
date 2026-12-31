@@ -173,6 +173,12 @@ func ProjectWorkflow(workflow string, input, output json.RawMessage) (Envelope, 
 		env, err = projectXHSComments(output, env, defs)
 	case "wechat.videos.crawl":
 		env, err = projectWechatVideos(output, env, defs)
+	case "wechat.leaders.crawl":
+		env, err = projectWechatLeaders(output, env, defs)
+	case "wechat.leader_products.crawl":
+		env, err = projectWechatLeaderProducts(output, env, defs)
+	case "wechat.merchants.crawl":
+		env, err = projectWechatMerchants(output, env, defs)
 	default:
 		return Envelope{}, ErrUnsupportedWorkflow
 	}

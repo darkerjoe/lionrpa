@@ -45,7 +45,7 @@ const validJSON = `{
   },
   "api": {
     "listen": "127.0.0.1:8090",
-    "consumer_id": "dayushijie",
+    "consumer_id": "example-consumer",
     "audit_path": "C:\\rpa-data\\audit\\api.jsonl",
     "rate_limit_per_minute": 120
   },
@@ -73,7 +73,7 @@ func TestLoadValidConfig(t *testing.T) {
 		cfg.Keeper.MaxBackoff.Std() != 24*time.Hour || cfg.Keeper.AlertAfter != 3 {
 		t.Fatalf("keeper = %+v", cfg.Keeper)
 	}
-	if cfg.API.Listen != "127.0.0.1:8090" || cfg.API.ConsumerID != "dayushijie" ||
+	if cfg.API.Listen != "127.0.0.1:8090" || cfg.API.ConsumerID != "example-consumer" ||
 		cfg.API.AuditPath != `C:\rpa-data\audit\api.jsonl` || cfg.API.RateLimitPerMinute != 120 {
 		t.Fatalf("api = %+v", cfg.API)
 	}
@@ -146,11 +146,11 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		{"keeper timing without workflow", strings.Replace(validJSON, `"workflow": "wechat.videos.login"`, `"workflow": ""`, 1)},
 		{"negative max backoff", strings.Replace(validJSON, `"max_backoff": "24h"`, `"max_backoff": "-1s"`, 1)},
 		{"negative alert after", strings.Replace(validJSON, `"alert_after": 3`, `"alert_after": -1`, 1)},
-		{"api incomplete", strings.Replace(validJSON, `"consumer_id": "dayushijie"`, `"consumer_id": ""`, 1)},
+		{"api incomplete", strings.Replace(validJSON, `"consumer_id": "example-consumer"`, `"consumer_id": ""`, 1)},
 		{"negative api rate", strings.Replace(validJSON, `"rate_limit_per_minute": 120`, `"rate_limit_per_minute": -1`, 1)},
 		{"duplicate consumers", `{"account":{"store_root":"x"},"browser":{"user_data_root":"y"},"api":{"listen":"127.0.0.1:1","consumers":[{"id":"a","token_env":"A"},{"id":"a","token_env":"B"}]}}`},
 		{"consumers without listen", `{"account":{"store_root":"x"},"browser":{"user_data_root":"y"},"api":{"consumers":[{"id":"a","token_env":"A"}]}}`},
-		{"consumers with consumer_id", strings.Replace(validJSON, `"consumer_id": "dayushijie",`, `"consumer_id": "dayushijie", "consumers":[{"id":"a","token_env":"A"}],`, 1)},
+		{"consumers with consumer_id", strings.Replace(validJSON, `"consumer_id": "example-consumer",`, `"consumer_id": "example-consumer", "consumers":[{"id":"a","token_env":"A"}],`, 1)},
 		{"negative worker lease", strings.Replace(validJSON, `"lease": "5m"`, `"lease": "-1s"`, 1)},
 		{"negative worker poll", strings.Replace(validJSON, `"poll_interval": "2s"`, `"poll_interval": "-1s"`, 1)},
 		{"trailing value", validJSON + `{}`},
