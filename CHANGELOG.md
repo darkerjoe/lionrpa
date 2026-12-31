@@ -1,5 +1,15 @@
 # 变更记录
 
+## 0.15.0 - 2027-01-01
+
+- canonical 数据集写入时按冻结 JSON Schema 校验；schema 内部 JSON 类型先归一化，避免 Go `[]string` 等类型误判；
+- 新增 `lionrpa-dataset-backfill` 命令和 `dataset/backfill` 包：
+  - 重放已完成任务输出到 canonical store；
+  - 支持 `-workflow`、`-limit`、`-dry-run`；
+  - 支持历史数据与 ingest 失败后的恢复；
+- 真实任务回填：73 个任务，56 个匹配采集 workflow，40 个成功写入，16 个非采集 workflow 跳过，0 失败；
+- 新增 schema 拒绝、历史回填和真实任务输出验证测试。
+
 ## 0.14.0 - 2027-01-01
 
 - canonical 契约 v1 扩展三个 WeChat 数据集：`wechat.leader`、`wechat.leader_product`、`wechat.merchant`；

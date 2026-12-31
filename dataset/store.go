@@ -10,6 +10,7 @@
 package dataset
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 const (
@@ -34,8 +37,9 @@ var ErrNotFound = errors.New("dataset: item not found")
 // FileStore stores canonical items as one JSON file per entity and merges
 // non-null observation fields into existing records.
 type FileStore struct {
-	root string
-	defs map[string]Definition
+	root       string
+	defs       map[string]Definition
+	validators map[string]*jsonschema.Schema
 }
 
 // record is the on-disk canonical item plus provenance.
@@ -57,15 +61,47 @@ func OpenFileStore(root string, defs map[string]Definition) (*FileStore, error) 
 	if len(defs) == 0 {
 		defs = DefinitionsV1()
 	}
+	validators := make(map[string]*jsonschema.Schema, len(defs))
 	for name, def := range defs {
 		if strings.TrimSpace(name) == "" || def.SchemaVersion == "" || def.Normalize == nil || def.MissingFields == nil {
 			return nil, fmt.Errorf("dataset: invalid definition for %q", name)
 		}
+		validator, err := compileSchema(def.Schema)
+		if err != nil {
+			return nil, fmt.Errorf("dataset: compile schema for %s: %w", name, err)
+		}
+		validators[name] = validator
 	}
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, fmt.Errorf("dataset: create store root: %w", err)
 	}
-	return &FileStore{root: root, defs: defs}, nil
+	return &FileStore{root: root, defs: defs, validators: validators}, nil
+}
+
+func normalizeJSONMap(item map[string]any) (map[string]any, error) {
+	raw, err := json.Marshal(item)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var normalized map[string]any
+	if err := decoder.Decode(&normalized); err != nil {
+		return nil, err
+	}
+	return normalized, nil
+}
+
+func compileSchema(raw json.RawMessage) (*jsonschema.Schema, error) {
+	var document any
+	if err := json.Unmarshal(raw, &document); err != nil {
+		return nil, err
+	}
+	compiler := jsonschema.NewCompiler()
+	if err := compiler.AddResource("lionrpa-dataset.json", document); err != nil {
+		return nil, err
+	}
+	return compiler.Compile("lionrpa-dataset.json")
 }
 
 // Names returns the configured dataset names in deterministic order.
@@ -157,6 +193,16 @@ func (s *FileStore) upsertItem(ctx context.Context, def Definition, source Sourc
 	existing.SchemaVersion = def.SchemaVersion
 	existing.Item = MergeItem(existing.Item, incoming)
 	existing.Item = def.Normalize(existing.Item)
+	normalized, err := normalizeJSONMap(existing.Item)
+	if err != nil {
+		return fmt.Errorf("dataset: normalize %s item %q: %w", def.Name, id, err)
+	}
+	existing.Item = normalized
+	if validator := s.validators[def.Name]; validator != nil {
+		if err := validator.Validate(existing.Item); err != nil {
+			return fmt.Errorf("dataset: %s item %q violates schema: %w", def.Name, id, err)
+		}
+	}
 	existing.Sources = appendSource(existing.Sources, source)
 	existing.UpdatedAt = observedAt.UTC()
 	return writeRecord(path, existing)

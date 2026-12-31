@@ -138,6 +138,28 @@ func TestFileStoreMergesCrossWorkflowObservations(t *testing.T) {
 	}
 }
 
+func TestFileStoreRejectsSchemaViolation(t *testing.T) {
+	store, err := OpenFileStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := fullVideoNote(CanonicalID("xiaohongshu", "note", "invalid"), "invalid")
+	item["title"] = 123
+	err = store.Upsert(context.Background(), Envelope{
+		Contract: ContractVersion, CollectedAt: time.Now(), Source: Source{Workflow: "test.workflow"},
+		Datasets: []Dataset{{
+			Name: DatasetXiaohongshuNote, SchemaVersion: "1.0.0",
+			Items: []map[string]any{item},
+		}},
+	})
+	if err == nil {
+		t.Fatal("invalid item accepted")
+	}
+	if _, getErr := store.Get(context.Background(), DatasetXiaohongshuNote, item["id"].(string)); !errors.Is(getErr, ErrNotFound) {
+		t.Fatalf("Get error = %v", getErr)
+	}
+}
+
 func TestFileStoreNotFound(t *testing.T) {
 	store, err := OpenFileStore(t.TempDir(), nil)
 	if err != nil {

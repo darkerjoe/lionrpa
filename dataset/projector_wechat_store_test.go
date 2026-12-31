@@ -1,6 +1,9 @@
 package dataset
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestProjectWechatLeaders(t *testing.T) {
 	raw := []byte(`{
@@ -78,5 +81,12 @@ func TestProjectWechatMerchants(t *testing.T) {
 	}
 	if !env.Datasets[0].Coverage.Complete {
 		t.Fatalf("coverage = %#v", env.Datasets[0].Coverage)
+	}
+	store, err := OpenFileStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Upsert(context.Background(), env); err != nil {
+		t.Fatalf("merchant with []string source_urls rejected: %v", err)
 	}
 }
