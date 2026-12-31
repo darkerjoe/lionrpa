@@ -5,7 +5,7 @@ LionRPA 是跨桌面软件、移动 APP、Web 浏览器的独立 RPA 产品。br
 > 本仓库只保留最小入口文档和代码。完整架构、API、测试、部署、运维、ADR 等文档统一放在：
 > `C:\doc-workspace\lionrpa\`
 >
-> 当前状态：core `v0.12.0`；账号元数据使用文件注册表、登录态使用持久 browser Profile；提供 Account Keeper 基础巡检与周期运行、退避/持久调度/告警回调、运行时 JSON 配置加载、文件任务队列与通用 Worker；HTTP API 在 workflow 模块中实现；Web/browser 适配器已在 Windows 与 Linux + Chrome stable 159 验证；桌面/APP 真实适配器后置。
+> 当前状态：core `v0.13.0`；账号元数据使用文件注册表、登录态使用持久 browser Profile；提供 Account Keeper 基础巡检与周期运行、退避/持久调度/告警回调、运行时 JSON 配置加载、文件任务队列、通用 Worker、标准采集契约与 canonical 数据集存储/API；HTTP 账号/任务 API 在 workflow 模块中实现，canonical 数据集 API 在 core 中实现；Web/browser 适配器已在 Windows 与 Linux + Chrome stable 159 验证；桌面/APP 真实适配器后置。
 
 ## 当前代码
 
@@ -14,7 +14,10 @@ channel/       通道无关的 Channel/Session/Action/Query/Observation SPI
 human/         人工介入请求与 Handler
 workflow/      工作流契约、元数据、显式 Registry
 engine/        最小执行器：运行工作流、管理通道会话
-config/        运行时 JSON 配置加载与校验（账号、browser、keeper、API、tasks、worker）
+config/        运行时 JSON 配置加载与校验（账号、browser、keeper、API、tasks、worker、datasets）
+dataset/       标准采集契约、指标解析、canonical 合并与文件存储、workflow 投影
+datasetapi/    canonical 数据集只读 HTTP API handler
+cmd/           dataset API 启动命令
 account/       执行账号元数据文件注册表（不使用数据库，不含用户绑定）
 account/keeper 账号健康巡检、状态回写、退避、持久调度与告警回调
 task/          文件任务队列（持久任务、租约、重试、运行时间）

@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.13.0 - 2027-01-01
+
+- 新增 `dataset` canonical 采集契约 v1：
+  - 多数据集 Envelope、dataset/schema 版本、coverage/missing_fields；
+  - `xiaohongshu.note`、`xiaohongshu.comment`、`wechat.video` schema；
+  - 缺失值保持 null，指标为 `{value, raw, unit}`，空指标不伪造为 0；
+  - 文件 canonical store，按稳定 ID 跨 workflow 合并非 null 字段；
+  - workflow 输出投影：XHS search/detail/crawl/comments 和 WeChat videos.crawl。
+- 新增 `datasetapi` 和 `cmd/lionrpa-dataset-api`：Bearer 鉴权的只读 canonical 数据集查询；
+- config 新增 `datasets.store_root` 和 `api.dataset_listen`；
+- 工作流 worker 在采集任务成功后自动 ingest，publish/login 等非采集 workflow 为 no-op。
+
 ## 0.12.0 - 2026-12-31
 
 - Account Keeper 增加 `WorkflowFor` 回调，可按账号 product 选择巡检 workflow；
