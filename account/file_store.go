@@ -94,6 +94,20 @@ func (s *FileStore) Close() error {
 	return s.root.Close()
 }
 
+// Ping verifies that the account metadata root is still accessible.
+func (s *FileStore) Ping(ctx context.Context) error {
+	if err := ctxErr(ctx); err != nil {
+		return err
+	}
+	if s == nil || s.root == nil {
+		return fmt.Errorf("%w: account store is not initialized", ErrInvalid)
+	}
+	if _, err := s.root.Stat(accountDirName); err != nil {
+		return fmt.Errorf("account store is not ready: %w", err)
+	}
+	return nil
+}
+
 // Create creates a pending account with generated ID and ProfileRef.
 func (s *FileStore) Create(ctx context.Context, input CreateInput) (Account, error) {
 	if err := ctxErr(ctx); err != nil {

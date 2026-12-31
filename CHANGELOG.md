@@ -1,5 +1,16 @@
 # 变更记录
 
+## 0.17.0 - 2027-01-01
+
+- 新增 `lionrpa-status` 命令和 `ops/status` 包：
+  - 任务队列按状态统计、过期租约、最老 pending/needs_human 时间；
+  - 账号状态统计、最老 reauth_required 时间；
+  - canonical 数据集数量、complete/truncated/missing_fields；
+  - 只读 JSON 输出，供脚本/巡检使用；
+- 账号 API 和数据集 API 增加公开 `healthz`/`readyz`；
+- 账号/任务 store 增加只读 Ping；数据集 store 增加 Ping；
+- 运维/部署文档同步当前命令与健康检查。
+
 ## 0.16.0 - 2027-01-01
 
 - 新增 `notify` 运维 webhook 通知包：

@@ -112,6 +112,16 @@ func (s *Server) Handler() http.Handler {
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 	})
+	root.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.store.Ping(r.Context()); err != nil {
+			s.logger.Warn("dataset api readiness check failed", "error", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+				"status": "not_ready", "error": "dataset store unavailable",
+			})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ready"})
+	})
 	root.Handle("/", protected)
 	return root
 }

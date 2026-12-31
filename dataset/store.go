@@ -104,6 +104,28 @@ func compileSchema(raw json.RawMessage) (*jsonschema.Schema, error) {
 	return compiler.Compile("lionrpa-dataset.json")
 }
 
+// Ping verifies that the canonical store root is still accessible.
+func (s *FileStore) Ping(ctx context.Context) error {
+	if s == nil || strings.TrimSpace(s.root) == "" {
+		return errors.New("dataset: store is not initialized")
+	}
+	if ctx != nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+	}
+	info, err := os.Stat(s.root)
+	if err != nil {
+		return fmt.Errorf("dataset: store root is not ready: %w", err)
+	}
+	if !info.IsDir() {
+		return errors.New("dataset: store root is not a directory")
+	}
+	return nil
+}
+
 // Names returns the configured dataset names in deterministic order.
 func (s *FileStore) Names() []string {
 	names := make([]string, 0, len(s.defs))

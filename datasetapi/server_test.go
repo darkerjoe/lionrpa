@@ -129,6 +129,12 @@ func TestDatasetAPIRateLimitAndAudit(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("health status = %d", rec.Code)
 	}
+	req = httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ready status = %d body=%s", rec.Code, rec.Body.String())
+	}
 
 	request := func() int {
 		req := httptest.NewRequest(http.MethodGet, "/datasets?name=xiaohongshu.note", nil)
