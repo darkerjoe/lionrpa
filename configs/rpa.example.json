@@ -24,6 +24,7 @@
   },
   "api": {
     "listen": "127.0.0.1:8090",
+    "dataset_listen": "127.0.0.1:8091",
     "consumer_id": "dayushijie",
     "audit_path": "C:\\rpa-data\\audit\\wechat-api.jsonl",
     "rate_limit_per_minute": 120
@@ -36,5 +37,8 @@
     "lease": "5m",
     "poll_interval": "2s",
     "retry_backoff": "30s"
+  },
+  "datasets": {
+    "store_root": "C:\\rpa-data\\datasets"
   }
 }

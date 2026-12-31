@@ -54,12 +54,18 @@ func (d Duration) Std() time.Duration {
 
 // File is the RPA runtime configuration. It contains no credentials.
 type File struct {
-	Account AccountConfig `json:"account"`
-	Browser BrowserConfig `json:"browser"`
-	Keeper  KeeperConfig  `json:"keeper"`
-	API     APIConfig     `json:"api"`
-	Tasks   TasksConfig   `json:"tasks"`
-	Worker  WorkerConfig  `json:"worker"`
+	Account  AccountConfig  `json:"account"`
+	Browser  BrowserConfig  `json:"browser"`
+	Keeper   KeeperConfig   `json:"keeper"`
+	API      APIConfig      `json:"api"`
+	Tasks    TasksConfig    `json:"tasks"`
+	Worker   WorkerConfig   `json:"worker"`
+	Datasets DatasetsConfig `json:"datasets"`
+}
+
+// DatasetsConfig selects the canonical dataset store.
+type DatasetsConfig struct {
+	StoreRoot string `json:"store_root"`
 }
 
 // TasksConfig selects the persistent task queue store.
@@ -88,6 +94,7 @@ type APIConsumerConfig struct {
 // configured environment variable.
 type APIConfig struct {
 	Listen             string              `json:"listen"`
+	DatasetListen      string              `json:"dataset_listen"`
 	ConsumerID         string              `json:"consumer_id"`
 	Consumers          []APIConsumerConfig `json:"consumers"`
 	AuditPath          string              `json:"audit_path"`

@@ -1,0 +1,131 @@
+package dataset
+
+import (
+	"context"
+	"testing"
+)
+
+func TestProjectXHSSearchAndDetail(t *testing.T) {
+	search := []byte(`{
+	  "captured_at": "2026-12-31T12:00:00Z",
+	  "source_url": "https://www.xiaohongshu.com/search_result?keyword=x",
+	  "truncated": false,
+	  "items": [{
+	    "platform_id": "note-1", "title": "标题", "author": "作者", "author_id": "user-1",
+	    "published_at_text": "1小时前", "likes": "赞", "media_type": "video",
+	    "cover_url": "https://example.test/cover", "url": "https://www.xiaohongshu.com/explore/note-1"
+	  }]
+	}`)
+	env, err := ProjectWorkflow("xiaohongshu.notes.search", []byte(`{"account_id":"acc-1"}`), search)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Datasets) != 1 || env.Datasets[0].Name != DatasetXiaohongshuNote {
+		t.Fatalf("datasets = %#v", env.Datasets)
+	}
+	item := env.Datasets[0].Items[0]
+	if item["source_url"] != "https://www.xiaohongshu.com/explore/note-1" {
+		t.Fatalf("source_url = %#v", item["source_url"])
+	}
+	likes := item["metrics"].(map[string]any)["likes"].(map[string]any)
+	if likes["value"] != nil || likes["raw"] != "赞" {
+		t.Fatalf("likes = %#v", likes)
+	}
+	if env.Datasets[0].Coverage.Complete {
+		t.Fatal("search observation unexpectedly complete")
+	}
+	if env.Source.AccountID != "acc-1" || env.Source.Mode != "public_search" {
+		t.Fatalf("source = %#v", env.Source)
+	}
+
+	detail := []byte(`{
+	  "note_id": "note-1", "source_url": "https://www.xiaohongshu.com/explore/note-1?xsec_token=x",
+	  "observed_at": "ignored", "type": "video", "media_type": "video", "title": "标题",
+	  "description": "描述", "tags": ["话题"], "published_at": "2026-12-23T17:48:43+08:00",
+	  "ip_location": "江西", "author": {"id":"user-1","name":"作者","avatar_url":"https://example.test/avatar"},
+	  "metrics": {"likes":"188","comments":"47","favorites":"68","shares":"52"},
+	  "images": [{"url":"https://example.test/image","width":1080,"height":1920}],
+	  "cover_url": "https://example.test/cover",
+	  "video": {"url":"https://example.test/video.mp4","backup_urls":[],"width":1080,"height":1920,"codec":"h264","format":"mp4","bitrate":6000000,"default":true},
+	  "captured_at": "2026-12-31T12:01:00Z"
+	}`)
+	env, err = ProjectWorkflow("xiaohongshu.notes.detail", []byte(`{"account_id":"acc-1"}`), detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !env.Datasets[0].Coverage.Complete {
+		t.Fatalf("detail not complete: %v", env.Datasets[0].Coverage.MissingFields)
+	}
+	store, err := OpenFileStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Upsert(context.Background(), env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Get(context.Background(), DatasetXiaohongshuNote, CanonicalID("xiaohongshu", "note", "note-1")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProjectXHSComments(t *testing.T) {
+	raw := []byte(`{
+	  "note_id":"note-1","source_url":"https://www.xiaohongshu.com/explore/note-1?xsec_token=x",
+	  "title":"标题","description":"描述","comment_count":2,"truncated":false,
+	  "captured_at":"2026-12-31T12:02:00Z",
+	  "comments":[{
+	    "comment_id":"c1","author":"作者1","author_id":"u1","content":"顶部评论","likes":"赞",
+	    "date_text":"1天前","location":"浙江","is_author":false,
+	    "replies":[{"comment_id":"c2","author":"作者2","author_id":"u2","content":"回复","likes":"1","date_text":"1天前","location":"四川","is_author":false}]
+	  }]
+	}`)
+	env, err := ProjectWorkflow("xiaohongshu.notes.comments", []byte(`{"account_id":"acc-1"}`), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Datasets) != 2 {
+		t.Fatalf("datasets = %d", len(env.Datasets))
+	}
+	comments := env.Datasets[1]
+	if comments.Name != DatasetXiaohongshuComment || len(comments.Items) != 2 {
+		t.Fatalf("comments = %#v", comments)
+	}
+	reply := comments.Items[1]
+	if reply["parent_id"] != CanonicalID("xiaohongshu", "comment", "c1") {
+		t.Fatalf("parent_id = %#v", reply["parent_id"])
+	}
+	if comments.Coverage.Truncated || !comments.Coverage.Complete {
+		t.Fatalf("coverage = %#v", comments.Coverage)
+	}
+}
+
+func TestProjectWechatVideos(t *testing.T) {
+	raw := []byte(`{
+	  "captured_at":"2026-12-31T12:03:00Z","source_url":"https://channels.weixin.qq.com/platform/post/list",
+	  "truncated":false,"total_count":1,
+	  "profile":{"name":"芯造新能源","finder_id":"finder-1"},
+	  "items":[{
+	    "platform_id":"video-1","title":"标题","short_title":"短标题","description":"描述","status":"published",
+	    "published_at":"2026-12-21T06:08:15+08:00","url":"https://weixin.qq.com/sph/x","cover_url":"https://example.test/cover",
+	    "metrics":{"views":"913","likes":"0","comments":"1","shares":"2","favorites":"6"}
+	  }]
+	}`)
+	env, err := ProjectWorkflow("wechat.videos.crawl", []byte(`{"account_id":"acc-wechat"}`), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Datasets) != 1 || env.Datasets[0].Name != DatasetWechatVideo {
+		t.Fatalf("datasets = %#v", env.Datasets)
+	}
+	item := env.Datasets[0].Items[0]
+	if item["id"] != "wechat:video:video-1" {
+		t.Fatalf("id = %#v", item["id"])
+	}
+	author := item["author"].(map[string]any)
+	if author["id"] != "finder-1" || author["name"] != "芯造新能源" {
+		t.Fatalf("author = %#v", author)
+	}
+	if !env.Datasets[0].Coverage.Complete {
+		t.Fatalf("coverage = %#v", env.Datasets[0].Coverage)
+	}
+}
