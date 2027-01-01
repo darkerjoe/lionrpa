@@ -43,10 +43,11 @@ Invoke-BuildCommand -Directory (Join-Path $Workflows "xiaohongshu") -Name "xiaoh
 Copy-Item -LiteralPath (Join-Path $RepoRoot "deploy\config\rpa.production.example.json") -Destination (Join-Path $OutAbs "config\rpa.example.json")
 Copy-Item -LiteralPath (Join-Path $Workflows "wechat\configs\wechat.example.json") -Destination (Join-Path $OutAbs "config\wechat.example.json")
 Copy-Item -LiteralPath (Join-Path $Workflows "xiaohongshu\configs\xiaohongshu.example.json") -Destination (Join-Path $OutAbs "config\xiaohongshu.example.json")
-New-Item -ItemType Directory -Force -Path (Join-Path $OutAbs "env"), (Join-Path $OutAbs "systemd"), (Join-Path $OutAbs "nginx") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $OutAbs "env"), (Join-Path $OutAbs "systemd"), (Join-Path $OutAbs "nginx"), (Join-Path $OutAbs "logrotate") | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $RepoRoot "deploy\env") -File | Copy-Item -Destination (Join-Path $OutAbs "env")
 Get-ChildItem -LiteralPath (Join-Path $RepoRoot "deploy\systemd") -File | Copy-Item -Destination (Join-Path $OutAbs "systemd")
 Copy-Item -LiteralPath (Join-Path $RepoRoot "deploy\nginx\lionrpa.conf") -Destination (Join-Path $OutAbs "nginx\lionrpa.conf")
+Get-ChildItem -LiteralPath (Join-Path $RepoRoot "deploy\logrotate") -File | Copy-Item -Destination (Join-Path $OutAbs "logrotate")
 Copy-Item -LiteralPath (Join-Path $RepoRoot "deploy\README.md") -Destination (Join-Path $OutAbs "README.md")
 
 $git = Get-Command git -ErrorAction SilentlyContinue

@@ -117,6 +117,7 @@ func TestDatasetAPIRateLimitAndAudit(t *testing.T) {
 		Consumers:          []ConsumerCredential{{ID: "example-consumer", Token: "secret"}},
 		AuditPath:          auditPath,
 		RateLimitPerMinute: 1,
+		TrustedProxies:     []string{"192.0.2.1/32"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -139,6 +140,7 @@ func TestDatasetAPIRateLimitAndAudit(t *testing.T) {
 	request := func() int {
 		req := httptest.NewRequest(http.MethodGet, "/datasets?name=xiaohongshu.note", nil)
 		req.Header.Set("Authorization", "Bearer secret")
+		req.Header.Set("X-Forwarded-For", "203.0.113.7")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec.Code
@@ -160,8 +162,36 @@ func TestDatasetAPIRateLimitAndAudit(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("audit lines = %d: %s", len(lines), data)
 	}
-	if !strings.Contains(lines[0], `"status":200`) || !strings.Contains(lines[1], `"status":429`) {
+	if !strings.Contains(lines[0], `"status":200`) || !strings.Contains(lines[1], `"status":429`) ||
+		!strings.Contains(lines[0], `"remote_addr":"203.0.113.7"`) {
 		t.Fatalf("audit = %s", data)
+	}
+}
+
+func TestDatasetAPIAcceptsRotatingTokensForConsumer(t *testing.T) {
+	store, err := dataset.OpenFileStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := New(Options{
+		Store: store,
+		Consumers: []ConsumerCredential{
+			{ID: "example-consumer", Token: "old-token"},
+			{ID: "example-consumer", Token: "new-token"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := server.Handler()
+	for _, token := range []string{"old-token", "new-token"} {
+		req := httptest.NewRequest(http.MethodGet, "/datasets?name=xiaohongshu.note", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("token %s status = %d body=%s", token, rec.Code, rec.Body.String())
+		}
 	}
 }
 

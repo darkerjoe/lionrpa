@@ -21,6 +21,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/darkerjoe/lionrpa/netutil"
 )
 
 // Duration is a JSON-friendly Go duration string such as "30s" or "6h".
@@ -90,11 +92,32 @@ type WorkerConfig struct {
 	RetryBackoff Duration `json:"retry_backoff"`
 }
 
-// APIConsumerConfig maps one service token environment variable to a consumer.
-// TokenEnv contains the environment variable name, never the token value.
+// APIConsumerConfig maps one service consumer to one or more token
+// environment variables. TokenEnv is the legacy single-token field; TokenEnvs
+// allows overlapping old/new tokens during rotation.
 type APIConsumerConfig struct {
-	ID       string `json:"id"`
-	TokenEnv string `json:"token_env"`
+	ID        string   `json:"id"`
+	TokenEnv  string   `json:"token_env"`
+	TokenEnvs []string `json:"token_envs,omitempty"`
+}
+
+// TokenEnvNames returns the configured environment variable names.
+func (c APIConsumerConfig) TokenEnvNames() []string {
+	names := make([]string, 0, len(c.TokenEnvs)+1)
+	seen := make(map[string]bool)
+	add := func(raw string) {
+		name := strings.TrimSpace(raw)
+		if name == "" || seen[name] {
+			return
+		}
+		seen[name] = true
+		names = append(names, name)
+	}
+	add(c.TokenEnv)
+	for _, env := range c.TokenEnvs {
+		add(env)
+	}
+	return names
 }
 
 // APIConfig configures the optional account/task HTTP API listener.
@@ -108,6 +131,7 @@ type APIConfig struct {
 	Consumers          []APIConsumerConfig `json:"consumers"`
 	AuditPath          string              `json:"audit_path"`
 	RateLimitPerMinute int                 `json:"rate_limit_per_minute"`
+	TrustedProxies     []string            `json:"trusted_proxies"`
 }
 
 // AccountConfig selects the persistent account metadata store and the
@@ -230,8 +254,16 @@ func (c File) Validate() error {
 		}
 		seen := make(map[string]bool, len(c.API.Consumers))
 		for _, consumer := range c.API.Consumers {
-			if consumer.ID == "" || consumer.TokenEnv == "" {
-				return errors.New("config: each api consumer requires id and token_env")
+			if strings.TrimSpace(consumer.ID) == "" {
+				return errors.New("config: each api consumer requires id")
+			}
+			for _, envName := range consumer.TokenEnvs {
+				if strings.TrimSpace(envName) == "" {
+					return errors.New("config: api consumer token_envs must not contain empty entries")
+				}
+			}
+			if len(consumer.TokenEnvNames()) == 0 {
+				return errors.New("config: each api consumer requires token_env or token_envs")
 			}
 			if seen[consumer.ID] {
 				return errors.New("config: duplicate api consumer id")
@@ -241,6 +273,9 @@ func (c File) Validate() error {
 	}
 	if c.API.RateLimitPerMinute < 0 {
 		return errors.New("config: api.rate_limit_per_minute must not be negative")
+	}
+	if _, err := netutil.ParseTrustedProxies(c.API.TrustedProxies); err != nil {
+		return fmt.Errorf("config: api.trusted_proxies: %w", err)
 	}
 	if c.Worker.Lease < 0 || c.Worker.PollInterval < 0 || c.Worker.RetryBackoff < 0 {
 		return errors.New("config: worker durations must not be negative")

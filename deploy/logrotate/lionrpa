@@ -1,0 +1,15 @@
+# LionRPA API audit retention.
+# Install as /etc/logrotate.d/lionrpa after ensuring the lionrpa user exists.
+# Both account/task and dataset APIs open audit files with O_APPEND, so
+# copytruncate keeps their existing descriptors valid.
+/var/log/lionrpa/audit/*.jsonl {
+    daily
+    rotate 30
+    maxsize 100M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su lionrpa lionrpa
+}

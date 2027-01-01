@@ -27,7 +27,11 @@
     "dataset_listen": "127.0.0.1:8091",
     "consumer_id": "example-consumer",
     "audit_path": "/var/log/lionrpa/audit/api.jsonl",
-    "rate_limit_per_minute": 120
+    "rate_limit_per_minute": 120,
+    "trusted_proxies": [
+      "127.0.0.1/32",
+      "::1/128"
+    ]
   },
   "tasks": {
     "store_root": "/var/lib/lionrpa"

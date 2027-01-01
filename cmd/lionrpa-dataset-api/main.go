@@ -68,6 +68,7 @@ func run(rpaConfigPath string, logger *slog.Logger) error {
 		Logger:             logger,
 		AuditPath:          cfg.API.AuditPath,
 		RateLimitPerMinute: cfg.API.RateLimitPerMinute,
+		TrustedProxies:     cfg.API.TrustedProxies,
 	})
 	if err != nil {
 		return err
@@ -106,11 +107,13 @@ func loadConsumers(cfg coreconfig.File) ([]datasetapi.ConsumerCredential, error)
 	if len(cfg.API.Consumers) > 0 {
 		consumers := make([]datasetapi.ConsumerCredential, 0, len(cfg.API.Consumers))
 		for _, configured := range cfg.API.Consumers {
-			value := strings.TrimSpace(os.Getenv(configured.TokenEnv))
-			if value == "" {
-				return nil, fmt.Errorf("environment variable %s for api consumer %s is required", configured.TokenEnv, configured.ID)
+			for _, envName := range configured.TokenEnvNames() {
+				value := strings.TrimSpace(os.Getenv(envName))
+				if value == "" {
+					return nil, fmt.Errorf("environment variable %s for api consumer %s is required", envName, configured.ID)
+				}
+				consumers = append(consumers, datasetapi.ConsumerCredential{ID: configured.ID, Token: value})
 			}
-			consumers = append(consumers, datasetapi.ConsumerCredential{ID: configured.ID, Token: value})
 		}
 		return consumers, nil
 	}

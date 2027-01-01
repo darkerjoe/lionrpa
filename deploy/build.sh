@@ -54,6 +54,7 @@ cp "$WORKFLOWS/xiaohongshu/configs/xiaohongshu.example.json" "$OUT/config/xiaoho
 cp -R "$REPO_ROOT/deploy/env" "$OUT/"
 cp -R "$REPO_ROOT/deploy/systemd" "$OUT/"
 cp -R "$REPO_ROOT/deploy/nginx" "$OUT/"
+cp -R "$REPO_ROOT/deploy/logrotate" "$OUT/"
 cp "$REPO_ROOT/deploy/README.md" "$OUT/README.md"
 
 if command -v git >/dev/null 2>&1; then

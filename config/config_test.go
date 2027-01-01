@@ -139,6 +139,39 @@ func TestLoadMultiConsumerAPIConfig(t *testing.T) {
 	}
 }
 
+func TestAPIConsumerTokenEnvsAndTrustedProxies(t *testing.T) {
+	body := `{
+  "account": {"store_root": "C:\\rpa-data"},
+  "browser": {"user_data_root": "C:\\rpa-data\\browser"},
+  "api": {
+    "listen": "127.0.0.1:8090",
+    "consumers": [
+      {"id": "example-consumer", "token_envs": ["API_TOKEN_OLD", "API_TOKEN_NEW"]}
+    ],
+    "trusted_proxies": ["127.0.0.1/32", "::1/128"]
+  }
+}`
+	cfg, err := config.Load([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := cfg.API.Consumers[0].TokenEnvNames()
+	if len(names) != 2 || names[0] != "API_TOKEN_OLD" || names[1] != "API_TOKEN_NEW" {
+		t.Fatalf("token envs = %#v", names)
+	}
+	if len(cfg.API.TrustedProxies) != 2 {
+		t.Fatalf("trusted proxies = %#v", cfg.API.TrustedProxies)
+	}
+	badToken := strings.Replace(body, `"API_TOKEN_NEW"`, `""`, 1)
+	if _, err := config.Load([]byte(badToken)); err == nil {
+		t.Fatal("empty token_envs entry accepted")
+	}
+	badProxy := strings.Replace(body, `"127.0.0.1/32"`, `"not-a-cidr"`, 1)
+	if _, err := config.Load([]byte(badProxy)); err == nil {
+		t.Fatal("invalid trusted proxy accepted")
+	}
+}
+
 func TestNotificationsConfig(t *testing.T) {
 	body := `{
   "account": {"store_root": "C:\\rpa-data"},

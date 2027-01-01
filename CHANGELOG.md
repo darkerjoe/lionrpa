@@ -1,5 +1,14 @@
 # 变更记录
 
+## 0.20.0 - 2027-01-01
+
+- 新增 `netutil` 与 `api.trusted_proxies`：
+  - 只有来自可信代理的 X-Forwarded-For 才会被用于 audit `remote_addr`；
+  - 从右向左解析，客户端伪造的左侧条目不会覆盖真实来源；
+- API consumer 增加 `token_envs`，支持旧/新 Token 重叠轮换；同一 consumer ID 允许绑定多个 Token；
+- 生产部署包增加 logrotate 审计保留配置；
+- 生产配置/部署文档增加可信代理、Token 轮换、用户级隔离边界和浏览器 sandbox 基线。
+
 ## 0.19.0 - 2027-01-01
 
 - 新增 Linux 生产部署包 `deploy/`：

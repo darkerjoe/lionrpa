@@ -29,6 +29,7 @@ dist/
   env/lionrpa.env.example
   systemd/*.service
   nginx/lionrpa.conf
+  logrotate/lionrpa
   CORE_VERSION
   WORKFLOWS_VERSION
   README.md
@@ -89,7 +90,13 @@ cd C:\ws-lionrpa
 RPA_API_TOKEN=replace-with-a-strong-random-token
 ```
 
-API 只监听 loopback，外部访问必须经过 nginx/TLS。
+API 只监听 loopback，外部访问必须经过 nginx/TLS。生产配置中的：
+
+```json
+"trusted_proxies": ["127.0.0.1/32", "::1/128"]
+```
+
+只信任本机 nginx，audit 的 `remote_addr` 会使用经 X-Forwarded-For 解析出的真实客户端 IP；不配置时始终使用 TCP peer 地址。
 
 通知默认关闭。启用方式：
 
@@ -127,10 +134,12 @@ install -o root -g root -m 0600 /tmp/lionrpa-dist/env/lionrpa.env.example /etc/l
 
 install -o root -g root -m 0644 /tmp/lionrpa-dist/systemd/*.service /etc/systemd/system/
 cp /tmp/lionrpa-dist/nginx/lionrpa.conf /etc/nginx/conf.d/lionrpa.conf
+cp /tmp/lionrpa-dist/logrotate/lionrpa /etc/logrotate.d/lionrpa
 
 systemctl daemon-reload
 nginx -t
 systemctl reload nginx
+logrotate -d /etc/logrotate.d/lionrpa
 ```
 
 TLS 证书路径和域名在 `/etc/nginx/conf.d/lionrpa.conf` 中替换；API 端口保持只监听 `127.0.0.1`。
@@ -170,7 +179,60 @@ curl -fsS https://rpa-data.example.com/healthz
 curl -fsS -H "Authorization: Bearer $RPA_API_TOKEN" https://rpa-data.example.com/datasets
 ```
 
-## 6. 账号与首次登录
+## 6. Token 轮换
+
+每个 `api.consumers[]` 支持同时配置旧/新 Token 环境变量：
+
+```json
+{
+  "api": {
+    "listen": "127.0.0.1:8090",
+    "dataset_listen": "127.0.0.1:8091",
+    "consumers": [
+      {
+        "id": "example-consumer",
+        "token_env": "LIONRPA_API_TOKEN_OLD",
+        "token_envs": ["LIONRPA_API_TOKEN_NEW"]
+      }
+    ]
+  }
+}
+```
+
+轮换步骤：
+
+```text
+1. 在环境文件同时配置旧/新 Token
+2. 重启 account API 和 dataset API
+3. 消费方切换到新 Token
+4. 从配置/环境移除旧 Token
+5. 再次重启 API
+```
+
+读取到任意空环境变量时 API 启动失败，因此轮换期间两个变量都必须存在。
+
+Token 值是 consumer 级服务凭据，不是用户级权限；不要把 API Token 下发给终端用户。
+
+## 7. 审计保留
+
+`/etc/logrotate.d/lionrpa` 使用：
+
+```text
+daily
+rotate 30
+maxsize 100M
+compress
+copytruncate
+su lionrpa lionrpa
+```
+
+审计文件由 API 以 `O_APPEND` 打开，`copytruncate` 保持现有描述符可用。上线前执行：
+
+```bash
+logrotate -d /etc/logrotate.d/lionrpa
+```
+
+## 8. 账号与首次登录
 
 本部署包不执行账号扫码/短信登录：
 
@@ -180,7 +242,7 @@ curl -fsS -H "Authorization: Bearer $RPA_API_TOKEN" https://rpa-data.example.com
 
 账号完成登录、Worker 启动加载账号后，任务才能执行。账号新增或切换可能需要重启对应 Worker（见任务 Worker 文档）。
 
-## 7. 备份、升级与回滚
+## 9. 备份、升级与回滚
 
 升级前必须先离线备份：
 
@@ -212,7 +274,31 @@ systemctl start lionrpa-dataset-api wechat-account-api wechat-task-worker xiaoho
 
 备份与恢复细节见 docs 仓库的 `backup-restore.md`。备份可能包含 Cookie，必须写入加密存储。
 
-## 8. 运行风险与限制
+## 10. 用户级隔离与浏览器运行边界
+
+LionRPA 只做 consumer 级服务认证：
+
+```text
+一个 consumer token 可以访问该部署中允许该服务读取的账号/任务/数据集
+LionRPA 不实现终端用户级 IAM
+用户 ↔ 账号绑定、用户级数据权限、绑定 UI 和重新登录通知由消费方项目负责
+```
+
+不要把这个 API 直接暴露给终端用户。消费方必须用服务端 token 调用 LionRPA，再在自己的用户会话中做用户级授权。
+
+浏览器运行加固基线：
+
+```text
+专用非 root 用户 lionrpa
+服务 systemd 使用 User/Group/UMask=0077
+生产配置 browser.no_sandbox=false
+Profile/账号/数据集目录 0700
+API 只监听 127.0.0.1，由 nginx TLS 终止外部访问
+```
+
+如果目标内核不允许 Chrome sandbox，不得静默改为 `no_sandbox=true`；必须先记录风险评审、限制宿主访问并接受降级后的安全边界。当前部署包不会自动修改该配置。
+
+## 11. 运行风险与限制
 
 ```text
 单机文件存储，不是高可用架构

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/lionrpa/dataset"
+	"github.com/darkerjoe/lionrpa/netutil"
 )
 
 // ConsumerCredential binds one service token to a consumer ID.
@@ -40,15 +41,17 @@ type Options struct {
 	Logger             *slog.Logger
 	AuditPath          string
 	RateLimitPerMinute int
+	TrustedProxies     []string
 }
 
 // Server serves canonical dataset queries.
 type Server struct {
-	store       *dataset.FileStore
-	credentials map[[32]byte]string
-	logger      *slog.Logger
-	limiter     *rateLimiter
-	audit       *auditLog
+	store          *dataset.FileStore
+	credentials    map[[32]byte]string
+	logger         *slog.Logger
+	limiter        *rateLimiter
+	audit          *auditLog
+	trustedProxies netutil.TrustedProxies
 }
 
 // New creates a dataset API server.
@@ -62,18 +65,17 @@ func New(opts Options) (*Server, error) {
 	if opts.RateLimitPerMinute < 0 {
 		return nil, errors.New("datasetapi: rate limit must not be negative")
 	}
+	trustedProxies, err := netutil.ParseTrustedProxies(opts.TrustedProxies)
+	if err != nil {
+		return nil, fmt.Errorf("datasetapi: trusted proxies: %w", err)
+	}
 	credentials := make(map[[32]byte]string, len(opts.Consumers))
-	seen := make(map[string]bool, len(opts.Consumers))
 	for _, consumer := range opts.Consumers {
 		id := strings.TrimSpace(consumer.ID)
 		token := strings.TrimSpace(consumer.Token)
 		if id == "" || token == "" {
 			return nil, errors.New("datasetapi: each consumer requires id and token")
 		}
-		if seen[id] {
-			return nil, errors.New("datasetapi: duplicate consumer id")
-		}
-		seen[id] = true
 		credentials[sha256.Sum256([]byte(token))] = id
 	}
 	if opts.Logger == nil {
@@ -84,11 +86,12 @@ func New(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("datasetapi: open audit log: %w", err)
 	}
 	return &Server{
-		store:       opts.Store,
-		credentials: credentials,
-		logger:      opts.Logger,
-		limiter:     newRateLimiter(opts.RateLimitPerMinute),
-		audit:       audit,
+		store:          opts.Store,
+		credentials:    credentials,
+		logger:         opts.Logger,
+		limiter:        newRateLimiter(opts.RateLimitPerMinute),
+		audit:          audit,
+		trustedProxies: trustedProxies,
 	}, nil
 }
 
