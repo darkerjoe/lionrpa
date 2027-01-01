@@ -1,5 +1,16 @@
 # 变更记录
 
+## 0.23.0 - 2027-01-02
+
+- 媒体归档新增访问 API：
+  - `GET /media` 返回 manifest；
+  - `GET /media/lookup?url=...` 按原始 URL 查找归档对象；
+  - `GET /media/{sha256}` 返回归档文件本体；
+  - 复用 dataset API 的 consumer 认证、限流和 JSONL 审计。
+- `lionrpa-media-archive` 新增 `-prune` 清理模式：删除不再被 canonical 引用的 manifest 条目和孤立对象文件；不能和 `-refresh`/`-limit`/`-datasets` 组合；
+- 真实清理删除 5 个旧孤立文件；live API 验证 `/media/lookup` 和 `/media/{sha256}` 返回 200；
+- 全量 core 测试通过。
+
 ## 0.22.0 - 2027-01-02
 
 - 新增媒体归档命令 `lionrpa-media-archive` / `ops/mediaarchive`：

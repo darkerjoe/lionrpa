@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -69,6 +70,7 @@ func run(rpaConfigPath string, logger *slog.Logger) error {
 		AuditPath:          cfg.API.AuditPath,
 		RateLimitPerMinute: cfg.API.RateLimitPerMinute,
 		TrustedProxies:     cfg.API.TrustedProxies,
+		MediaRoot:          filepath.Join(cfg.Datasets.StoreRoot, ".media"),
 	})
 	if err != nil {
 		return err

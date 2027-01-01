@@ -2,6 +2,8 @@ package datasetapi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/darkerjoe/lionrpa/dataset"
+	"github.com/darkerjoe/lionrpa/ops/mediaarchive"
 )
 
 func TestDatasetAPIAuthAndQueries(t *testing.T) {
@@ -192,6 +195,79 @@ func TestDatasetAPIAcceptsRotatingTokensForConsumer(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("token %s status = %d body=%s", token, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestDatasetAPIMediaArchive(t *testing.T) {
+	store, err := dataset.OpenFileStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mediaRoot := filepath.Join(t.TempDir(), ".media")
+	if err := os.MkdirAll(filepath.Join(mediaRoot, "objects"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("archived-image")
+	digest := sha256.Sum256(content)
+	sha := hex.EncodeToString(digest[:])
+	relativePath := "objects/" + sha + ".jpg"
+	if err := os.WriteFile(filepath.Join(mediaRoot, filepath.FromSlash(relativePath)), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := mediaarchive.Manifest{
+		Version: mediaarchive.ManifestVersion,
+		Objects: map[string]mediaarchive.Object{
+			"https://example.test/cover.jpg": {
+				URL: "https://example.test/cover.jpg", SHA256: sha, Path: relativePath,
+				Size: int64(len(content)), ContentType: "image/jpeg",
+			},
+		},
+		Failures: map[string]mediaarchive.Failure{},
+	}
+	manifestPath := filepath.Join(mediaRoot, "manifest.json")
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifestPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server, err := New(Options{
+		Store: store, Consumers: []ConsumerCredential{{ID: "example-consumer", Token: "secret"}},
+		MediaRoot: mediaRoot,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := server.Handler()
+
+	request := func(path string, auth bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if auth {
+			req.Header.Set("Authorization", "Bearer secret")
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := request("/media", false); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized media status = %d", rec.Code)
+	}
+	if rec := request("/media", true); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "https://example.test/cover.jpg") {
+		t.Fatalf("manifest status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := request("/media/lookup?url=https://example.test/cover.jpg", true); rec.Code != http.StatusOK {
+		t.Fatalf("lookup status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec := request("/media/"+sha, true)
+	if rec.Code != http.StatusOK || string(rec.Body.Bytes()) != string(content) {
+		t.Fatalf("object status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("content type = %q", rec.Header().Get("Content-Type"))
+	}
+	if rec := request("/media/not-a-sha", true); rec.Code != http.StatusNotFound {
+		t.Fatalf("invalid sha status = %d", rec.Code)
 	}
 }
 

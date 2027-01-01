@@ -48,23 +48,28 @@ type Options struct {
 	MaxBytes       int64
 	RequestTimeout time.Duration
 	AllowPrivate   bool
+	Prune          bool
 }
 
 // Report summarizes one archive run.
 type Report struct {
-	ScannedDatasets int
-	ScannedItems    int
-	MediaReferences int
-	UniqueURLs      int
-	Archived        int
-	Reused          int
-	WouldArchive    int
-	WouldReuse      int
-	Skipped         int
-	Failed          int
-	Bytes           int64
-	DryRun          bool
-	Errors          []string
+	ScannedDatasets   int
+	ScannedItems      int
+	MediaReferences   int
+	UniqueURLs        int
+	Archived          int
+	Reused            int
+	WouldArchive      int
+	WouldReuse        int
+	Skipped           int
+	Failed            int
+	Bytes             int64
+	DryRun            bool
+	PrunedEntries     int
+	PrunedFiles       int
+	WouldPruneEntries int
+	WouldPruneFiles   int
+	Errors            []string
 }
 
 // Object describes one archived URL.
@@ -123,6 +128,15 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 	if opts.Limit < 0 {
 		return Report{}, errors.New("mediaarchive: limit must not be negative")
 	}
+	if opts.Prune && len(opts.Datasets) > 0 {
+		return Report{}, errors.New("mediaarchive: prune requires a full store scan")
+	}
+	if opts.Prune && opts.Refresh {
+		return Report{}, errors.New("mediaarchive: prune cannot be combined with refresh")
+	}
+	if opts.Prune && opts.Limit > 0 {
+		return Report{}, errors.New("mediaarchive: prune cannot be combined with limit")
+	}
 	mediaRoot := filepath.Join(storeRoot, ".media")
 	manifestPath := filepath.Join(mediaRoot, "manifest.json")
 	manifest, err := loadManifest(manifestPath)
@@ -133,6 +147,9 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 	if err != nil {
 		return report, err
 	}
+	if opts.Prune && report.ScannedDatasets == 0 {
+		return report, errors.New("mediaarchive: prune refuses an empty canonical store")
+	}
 	report.DryRun = opts.DryRun
 	urls := make([]string, 0, len(refs))
 	for rawURL := range refs {
@@ -140,6 +157,30 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 	}
 	sort.Strings(urls)
 	report.UniqueURLs = len(urls)
+	if opts.Prune {
+		if opts.DryRun {
+			_, entries, files, pruneErr := pruneArchive(manifest, refs, mediaRoot, true)
+			if pruneErr != nil {
+				return report, pruneErr
+			}
+			report.WouldPruneEntries = entries
+			report.WouldPruneFiles = files
+			return report, nil
+		}
+		pruned, entries, files, pruneErr := pruneArchive(manifest, refs, mediaRoot, false)
+		if pruneErr != nil {
+			return report, pruneErr
+		}
+		manifest = pruned
+		report.PrunedEntries = entries
+		report.PrunedFiles = files
+		manifest.Version = ManifestVersion
+		manifest.UpdatedAt = time.Now().UTC()
+		if err := writeManifest(manifestPath, manifest); err != nil {
+			return report, err
+		}
+		return report, nil
+	}
 	if opts.DryRun {
 		for _, rawURL := range urls {
 			if opts.Limit > 0 && report.WouldArchive+report.WouldReuse >= opts.Limit {
@@ -199,6 +240,55 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		return report, err
 	}
 	return report, nil
+}
+
+func pruneArchive(manifest Manifest, refs map[string]map[string]bool, mediaRoot string, dryRun bool) (Manifest, int, int, error) {
+	entries := 0
+	for rawURL := range manifest.Objects {
+		if refs[rawURL] == nil {
+			delete(manifest.Objects, rawURL)
+			entries++
+		}
+	}
+	for rawURL := range manifest.Failures {
+		if refs[rawURL] == nil {
+			delete(manifest.Failures, rawURL)
+			entries++
+		}
+	}
+	referenced := make(map[string]bool, len(manifest.Objects))
+	for _, object := range manifest.Objects {
+		referenced[filepath.FromSlash(object.Path)] = true
+	}
+	files := 0
+	objectsDir := filepath.Join(mediaRoot, "objects")
+	err := filepath.Walk(objectsDir, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			if errors.Is(walkErr, os.ErrNotExist) {
+				return nil
+			}
+			return walkErr
+		}
+		if info.IsDir() {
+			return nil
+		}
+		relative, err := filepath.Rel(mediaRoot, path)
+		if err != nil {
+			return err
+		}
+		if referenced[relative] {
+			return nil
+		}
+		files++
+		if dryRun {
+			return nil
+		}
+		return os.Remove(path)
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return manifest, entries, files, err
+	}
+	return manifest, entries, files, nil
 }
 
 func scanStore(storeRoot string, filters []string) (map[string]map[string]bool, Report, error) {
@@ -329,6 +419,12 @@ func referenceList(refs map[string]bool) []string {
 	}
 	sort.Strings(result)
 	return result
+}
+
+// ReadManifest reads an archive manifest. A missing manifest yields an empty
+// manifest with the current version.
+func ReadManifest(path string) (Manifest, error) {
+	return loadManifest(path)
 }
 
 func loadManifest(path string) (Manifest, error) {

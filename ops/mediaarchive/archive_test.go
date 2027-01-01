@@ -119,6 +119,77 @@ func TestRunDryRunAndFailures(t *testing.T) {
 	}
 }
 
+func TestRunPruneRemovesUnreferencedObjects(t *testing.T) {
+	root := t.TempDir()
+	writeMediaRecord(t, root, "wechat.video", "wechat:video:a", map[string]any{
+		"id":        "wechat:video:a",
+		"cover_url": "https://example.test/a.jpg",
+	})
+	mediaRoot := filepath.Join(root, ".media")
+	if err := os.MkdirAll(filepath.Join(mediaRoot, "objects"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	contentA := []byte("object-a")
+	contentB := []byte("object-b")
+	digestA := sha256.Sum256(contentA)
+	digestB := sha256.Sum256(contentB)
+	shaA := hex.EncodeToString(digestA[:])
+	shaB := hex.EncodeToString(digestB[:])
+	pathA := "objects/" + shaA + ".jpg"
+	pathB := "objects/" + shaB + ".jpg"
+	if err := os.WriteFile(filepath.Join(mediaRoot, filepath.FromSlash(pathA)), contentA, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mediaRoot, filepath.FromSlash(pathB)), contentB, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := Manifest{
+		Version: ManifestVersion,
+		Objects: map[string]Object{
+			"https://example.test/a.jpg": {URL: "https://example.test/a.jpg", SHA256: shaA, Path: pathA, Size: int64(len(contentA))},
+			"https://example.test/b.jpg": {URL: "https://example.test/b.jpg", SHA256: shaB, Path: pathB, Size: int64(len(contentB))},
+		},
+		Failures: map[string]Failure{},
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mediaRoot, "manifest.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := Run(context.Background(), Options{StoreRoot: root, DryRun: true, Prune: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.WouldPruneEntries != 1 || report.WouldPruneFiles != 1 {
+		t.Fatalf("dry prune report = %#v", report)
+	}
+	if !fileExists(filepath.Join(mediaRoot, filepath.FromSlash(pathB))) {
+		t.Fatal("dry-run prune removed a file")
+	}
+	report, err = Run(context.Background(), Options{StoreRoot: root, Prune: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.PrunedEntries != 1 || report.PrunedFiles != 1 {
+		t.Fatalf("prune report = %#v", report)
+	}
+	if fileExists(filepath.Join(mediaRoot, filepath.FromSlash(pathB))) {
+		t.Fatal("pruned file still exists")
+	}
+	manifest, err = loadManifest(filepath.Join(mediaRoot, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := manifest.Objects["https://example.test/b.jpg"]; ok {
+		t.Fatal("pruned manifest entry still exists")
+	}
+	if _, ok := manifest.Objects["https://example.test/a.jpg"]; !ok {
+		t.Fatal("referenced object was removed")
+	}
+}
+
 func TestRunBlocksPrivateAddressesByDefault(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "image/jpeg")

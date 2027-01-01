@@ -13,12 +13,15 @@ package datasetapi
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +29,7 @@ import (
 
 	"github.com/darkerjoe/lionrpa/dataset"
 	"github.com/darkerjoe/lionrpa/netutil"
+	"github.com/darkerjoe/lionrpa/ops/mediaarchive"
 )
 
 // ConsumerCredential binds one service token to a consumer ID.
@@ -42,6 +46,7 @@ type Options struct {
 	AuditPath          string
 	RateLimitPerMinute int
 	TrustedProxies     []string
+	MediaRoot          string
 }
 
 // Server serves canonical dataset queries.
@@ -52,6 +57,7 @@ type Server struct {
 	limiter        *rateLimiter
 	audit          *auditLog
 	trustedProxies netutil.TrustedProxies
+	mediaRoot      string
 }
 
 // New creates a dataset API server.
@@ -92,6 +98,7 @@ func New(opts Options) (*Server, error) {
 		limiter:        newRateLimiter(opts.RateLimitPerMinute),
 		audit:          audit,
 		trustedProxies: trustedProxies,
+		mediaRoot:      strings.TrimSpace(opts.MediaRoot),
 	}, nil
 }
 
@@ -110,6 +117,9 @@ func (s *Server) Handler() http.Handler {
 	data.HandleFunc("GET /datasets", s.handleDatasets)
 	data.HandleFunc("GET /datasets/{dataset}", s.handleDataset)
 	data.HandleFunc("GET /datasets/{dataset}/{id}", s.handleItem)
+	data.HandleFunc("GET /media", s.handleMediaManifest)
+	data.HandleFunc("GET /media/lookup", s.handleMediaLookup)
+	data.HandleFunc("GET /media/{sha256}", s.handleMediaObject)
 	protected := s.authenticate(s.withAudit(s.rateLimit(data)))
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -204,6 +214,97 @@ func (s *Server) handleItem(w http.ResponseWriter, r *http.Request) {
 		Source:      dataset.Source{Mode: "canonical", Workflows: workflows},
 		Datasets:    []dataset.Dataset{ds},
 	})
+}
+
+func (s *Server) loadMediaManifest() (mediaarchive.Manifest, error) {
+	if s.mediaRoot == "" {
+		return mediaarchive.Manifest{}, errors.New("media archive is not configured")
+	}
+	return mediaarchive.ReadManifest(filepath.Join(s.mediaRoot, "manifest.json"))
+}
+
+func (s *Server) handleMediaManifest(w http.ResponseWriter, _ *http.Request) {
+	manifest, err := s.loadMediaManifest()
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, manifest)
+}
+
+func (s *Server) handleMediaLookup(w http.ResponseWriter, r *http.Request) {
+	rawURL := strings.TrimSpace(r.URL.Query().Get("url"))
+	if rawURL == "" {
+		writeError(w, http.StatusBadRequest, "url is required")
+		return
+	}
+	manifest, err := s.loadMediaManifest()
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	object, ok := manifest.Objects[rawURL]
+	if !ok {
+		writeError(w, http.StatusNotFound, "media not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, object)
+}
+
+func (s *Server) handleMediaObject(w http.ResponseWriter, r *http.Request) {
+	digest := strings.ToLower(strings.TrimSpace(r.PathValue("sha256")))
+	if len(digest) != 64 {
+		writeError(w, http.StatusNotFound, "media not found")
+		return
+	}
+	if _, err := hex.DecodeString(digest); err != nil {
+		writeError(w, http.StatusNotFound, "media not found")
+		return
+	}
+	manifest, err := s.loadMediaManifest()
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	var object mediaarchive.Object
+	found := false
+	for _, candidate := range manifest.Objects {
+		if strings.EqualFold(candidate.SHA256, digest) {
+			object = candidate
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "media not found")
+		return
+	}
+	path := filepath.Join(s.mediaRoot, filepath.FromSlash(object.Path))
+	relative, err := filepath.Rel(s.mediaRoot, path)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		writeError(w, http.StatusNotFound, "media not found")
+		return
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeError(w, http.StatusNotFound, "media not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "media read failed")
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "media read failed")
+		return
+	}
+	if object.ContentType != "" {
+		w.Header().Set("Content-Type", object.ContentType)
+	}
+	w.Header().Set("Content-Disposition", "inline")
+	http.ServeContent(w, r, filepath.Base(path), info.ModTime(), file)
 }
 
 func (s *Server) query(ctx context.Context, names []string, limit, offset int) (dataset.Envelope, int, error) {

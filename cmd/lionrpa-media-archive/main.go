@@ -33,16 +33,17 @@ func main() {
 	maxBytes := flag.Int64("max-bytes", mediaarchive.DefaultMaxBytes, "maximum bytes per media file")
 	timeout := flag.Duration("timeout", mediaarchive.DefaultRequestTimeout, "per-request timeout")
 	allowPrivate := flag.Bool("allow-private", false, "allow private/loopback media addresses (testing only)")
+	prune := flag.Bool("prune", false, "remove manifest entries and object files no longer referenced by the full canonical store")
 	flag.Parse()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
-	if err := run(*rpaConfigPath, *datasets, *dryRun, *refresh, *limit, *maxBytes, *timeout, *allowPrivate, logger); err != nil {
+	if err := run(*rpaConfigPath, *datasets, *dryRun, *refresh, *limit, *maxBytes, *timeout, *allowPrivate, *prune, logger); err != nil {
 		logger.Error("media archive failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(rpaConfigPath, datasets string, dryRun, refresh bool, limit int, maxBytes int64, timeout time.Duration, allowPrivate bool, logger *slog.Logger) error {
+func run(rpaConfigPath, datasets string, dryRun, refresh bool, limit int, maxBytes int64, timeout time.Duration, allowPrivate, prune bool, logger *slog.Logger) error {
 	if strings.TrimSpace(rpaConfigPath) == "" {
 		return fmt.Errorf("-rpa-config is required")
 	}
@@ -62,6 +63,7 @@ func run(rpaConfigPath, datasets string, dryRun, refresh bool, limit int, maxByt
 		MaxBytes:       maxBytes,
 		RequestTimeout: timeout,
 		AllowPrivate:   allowPrivate,
+		Prune:          prune,
 	})
 	if err != nil {
 		return err
@@ -78,6 +80,10 @@ func run(rpaConfigPath, datasets string, dryRun, refresh bool, limit int, maxByt
 		"skipped", report.Skipped,
 		"failed", report.Failed,
 		"bytes", report.Bytes,
+		"pruned_entries", report.PrunedEntries,
+		"pruned_files", report.PrunedFiles,
+		"would_prune_entries", report.WouldPruneEntries,
+		"would_prune_files", report.WouldPruneFiles,
 		"dry_run", report.DryRun,
 	)
 	for _, message := range report.Errors {
