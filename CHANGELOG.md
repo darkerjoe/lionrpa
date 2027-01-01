@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.19.0 - 2027-01-01
+
+- 新增 Linux 生产部署包 `deploy/`：
+  - `systemd` unit：账号/任务 API、WeChat/XHS Task Worker、WeChat Account Keeper、canonical 数据集 API；
+  - nginx 双域名反向代理 + TLS 模板；
+  - 生产 RPA 配置示例（`/var/lib/lionrpa`、loopback API、审计目录）；
+  - 环境变量占位示例；
+  - `build.sh` / `build.ps1` 生成完整二进制、配置、服务和代理模板包；
+  - `deploy/README.md` 安装、配置、启动、升级、备份/回滚手册。
+- 新增部署包配置加载测试。
+- 构建脚本在 Windows 上成功生成 11 个二进制、3 个配置和部署模板；真实生产配置路径仍需目标 Linux 主机适配。
+
 ## 0.18.0 - 2027-01-01
 
 - 新增 `ops/backup`、`lionrpa-backup`、`lionrpa-restore`：

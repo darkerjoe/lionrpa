@@ -1,0 +1,24 @@
+[Unit]
+Description=LionRPA WeChat account keeper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lionrpa
+Group=lionrpa
+UMask=0077
+WorkingDirectory=/opt/lionrpa
+Environment=HOME=/var/lib/lionrpa
+EnvironmentFile=/etc/lionrpa/lionrpa.env
+ExecStart=/opt/lionrpa/bin/wechat-account-keeper -rpa-config /etc/lionrpa/rpa.json -wechat-config /etc/lionrpa/wechat.json
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+KillMode=mixed
+LimitNOFILE=65536
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

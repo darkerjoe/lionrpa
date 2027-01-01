@@ -1,0 +1,48 @@
+{
+  "account": {
+    "store_root": "/var/lib/lionrpa",
+    "lock_lease": "2m",
+    "lock_heartbeat": "20s"
+  },
+  "browser": {
+    "executable_path": "/usr/bin/google-chrome-stable",
+    "auto_download_browser": false,
+    "user_data_root": "/var/lib/lionrpa/browser",
+    "headless": true,
+    "no_sandbox": false,
+    "max_workers": 1,
+    "idle_timeout": "30s",
+    "health_check_interval": "30s",
+    "page_pool_size": 2
+  },
+  "keeper": {
+    "workflow": "wechat.videos.login",
+    "interval": "6h",
+    "max_jitter": "30m",
+    "max_backoff": "24h",
+    "alert_after": 3
+  },
+  "api": {
+    "listen": "127.0.0.1:8090",
+    "dataset_listen": "127.0.0.1:8091",
+    "consumer_id": "example-consumer",
+    "audit_path": "/var/log/lionrpa/audit/api.jsonl",
+    "rate_limit_per_minute": 120
+  },
+  "tasks": {
+    "store_root": "/var/lib/lionrpa"
+  },
+  "worker": {
+    "id": "wechat-worker-1",
+    "lease": "5m",
+    "poll_interval": "2s",
+    "retry_backoff": "30s"
+  },
+  "datasets": {
+    "store_root": "/var/lib/lionrpa/datasets"
+  },
+  "notifications": {
+    "webhook_url_env": "",
+    "webhook_secret_env": ""
+  }
+}

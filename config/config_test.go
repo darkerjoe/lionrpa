@@ -105,6 +105,16 @@ func TestLoadFileAndExample(t *testing.T) {
 	}
 }
 
+func TestProductionDeploymentExample(t *testing.T) {
+	example, err := os.ReadFile(filepath.Join("..", "deploy", "config", "rpa.production.example.json"))
+	if err != nil {
+		t.Fatalf("read production example: %v", err)
+	}
+	if _, err := config.Load(example); err != nil {
+		t.Fatalf("production example is invalid: %v", err)
+	}
+}
+
 func TestLoadMultiConsumerAPIConfig(t *testing.T) {
 	body := `{
   "account": {"store_root": "C:\\rpa-data"},
