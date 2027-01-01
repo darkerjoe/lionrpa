@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.21.0 - 2027-01-01
+
+- 新增 canonical 数据集 `wechat.comment`：
+  - 从 `wechat.videos.crawl` 的嵌套评论和 `levelTwoComment` 回复投影；
+  - 一级评论 `parent_id=null`，回复指向 canonical 父评论 ID；
+  - 保留作者、正文、点赞、发布时间、视频 ID、公开短链；
+  - 缺失 likes/author/published_at 等保持 null，不用 0/false；
+  - 使用视频 metrics 中的评论数作为 total；返回数小于 total 时标记截断；
+  - 真实回填扫描 73 个任务、匹配 10 个视频采集任务、写入 1 条 canonical 评论，失败 0。
+- 新增 `wechat.comment` 冻结 JSON Schema 与 projector 测试；
+- 全量 core 测试通过。
+
 ## 0.20.1 - 2027-01-01
 
 - 修复 WSL 生产部署验证发现的备份恢复缺陷：root 执行 restore 时会把文件恢复为 root 所有，导致 `lionrpa` systemd 服务无法访问 audit/dataset/账号数据；

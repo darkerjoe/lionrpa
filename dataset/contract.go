@@ -27,6 +27,8 @@ const (
 	DatasetXiaohongshuComment = "xiaohongshu.comment"
 	// DatasetWechatVideo is a normalized WeChat Channels video.
 	DatasetWechatVideo = "wechat.video"
+	// DatasetWechatComment is a normalized WeChat Channels comment or reply.
+	DatasetWechatComment = "wechat.comment"
 	// DatasetWechatLeader is a WeChat store leader (机构/团长) record.
 	DatasetWechatLeader = "wechat.leader"
 	// DatasetWechatLeaderProduct is a WeChat store leader-product record.
@@ -97,6 +99,7 @@ func DefinitionsV1() map[string]Definition {
 		DatasetXiaohongshuNote:     noteDefinition(),
 		DatasetXiaohongshuComment:  commentDefinition(),
 		DatasetWechatVideo:         wechatVideoDefinition(),
+		DatasetWechatComment:       wechatCommentDefinition(),
 		DatasetWechatLeader:        wechatLeaderDefinition(),
 		DatasetWechatLeaderProduct: wechatLeaderProductDefinition(),
 		DatasetWechatMerchant:      wechatMerchantDefinition(),

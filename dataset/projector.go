@@ -151,6 +151,7 @@ type wechatVideoOutput struct {
 		URL         string            `json:"url"`
 		CoverURL    string            `json:"cover_url"`
 		Metrics     map[string]string `json:"metrics"`
+		Comments    []map[string]any  `json:"comments"`
 	} `json:"items"`
 }
 
@@ -406,6 +407,7 @@ func projectWechatVideos(raw json.RawMessage, env Envelope, defs map[string]Defi
 		})
 	}
 	env.Datasets = append(env.Datasets, makeDataset(defs[DatasetWechatVideo], items, intPtr(out.TotalCount), out.Truncated))
+	env.Datasets = append(env.Datasets, projectWechatCommentDataset(out, defs))
 	return env, nil
 }
 
