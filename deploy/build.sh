@@ -25,6 +25,7 @@ OUT=$(CDPATH= cd -- "$OUT_ARG" && pwd)
 WORKFLOWS=$(CDPATH= cd -- "$WORKFLOWS_ARG" && pwd)
 
 export GOWORK=off
+export CGO_ENABLED="${CGO_ENABLED:-0}"
 cd "$REPO_ROOT"
 mkdir -p "$OUT/bin" "$OUT/config"
 

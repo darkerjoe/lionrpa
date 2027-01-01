@@ -16,6 +16,7 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $OutAbs = (Resolve-Path -LiteralPath $Out).Path
 $Workflows = (Resolve-Path -LiteralPath $WorkflowsRoot).Path
 $env:GOWORK = "off"
+if (-not $env:CGO_ENABLED) { $env:CGO_ENABLED = "0" }
 
 function Invoke-BuildCommand {
     param([string]$Directory, [string]$Name)

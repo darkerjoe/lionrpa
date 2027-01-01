@@ -52,6 +52,8 @@ type Root struct {
 	BackupPath string `json:"backup_path"`
 	Files      int    `json:"files"`
 	Skipped    int    `json:"skipped"`
+	UID        *int   `json:"uid,omitempty"`
+	GID        *int   `json:"gid,omitempty"`
 }
 
 // File is one backed-up regular file.
@@ -150,6 +152,14 @@ func Create(ctx context.Context, opts Options) (Manifest, error) {
 			return Manifest{}, fmt.Errorf("backup: stat %s: %w", root.source, err)
 		}
 		entry := Root{Name: root.name, Kind: root.kind, BackupPath: root.backupPath}
+		uid, gid, hasOwner, err := rootOwnership(root.source, info)
+		if err != nil {
+			return Manifest{}, fmt.Errorf("backup: read owner of %s: %w", root.source, err)
+		}
+		if hasOwner {
+			entry.UID = &uid
+			entry.GID = &gid
+		}
 		switch root.kind {
 		case kindDirectory:
 			if !info.IsDir() {

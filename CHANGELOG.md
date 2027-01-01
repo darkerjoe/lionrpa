@@ -1,5 +1,12 @@
 # 变更记录
 
+## 0.20.1 - 2027-01-01
+
+- 修复 WSL 生产部署验证发现的备份恢复缺陷：root 执行 restore 时会把文件恢复为 root 所有，导致 `lionrpa` systemd 服务无法访问 audit/dataset/账号数据；
+- manifest root 增加 UID/GID；root 执行 restore 后递归恢复目标所有权；旧 manifest 无可选字段时保持旧行为；
+- 构建脚本默认 `CGO_ENABLED=0`，支持 Windows 交叉编译 Linux 二进制；
+- WSL2 Ubuntu 24.04 验证通过：5 个 systemd 服务、nginx TLS、真实客户端 IP audit、Chrome sandbox、logrotate、备份/恢复和 root restore 所有权修复。
+
 ## 0.20.0 - 2027-01-01
 
 - 新增 `netutil` 与 `api.trusted_proxies`：

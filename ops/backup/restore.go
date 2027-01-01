@@ -201,7 +201,26 @@ func Restore(ctx context.Context, opts RestoreOptions) (Manifest, error) {
 	if err := restoreFiles(ctx, manifest, defMap, filePlans); err != nil {
 		return Manifest{}, errors.Join(err, rollbackPlans(allPlans(targets)))
 	}
+	if err := applyRootOwnerships(manifest, defMap); err != nil {
+		return Manifest{}, errors.Join(err, rollbackPlans(allPlans(targets)))
+	}
 	return manifest, nil
+}
+
+func applyRootOwnerships(manifest Manifest, defMap map[string]rootDef) error {
+	for _, root := range manifest.Roots {
+		if root.UID == nil || root.GID == nil {
+			continue
+		}
+		def, ok := defMap[root.Name]
+		if !ok {
+			return fmt.Errorf("restore: no target for ownership root %q", root.Name)
+		}
+		if err := applyOwnership(def.target, *root.UID, *root.GID); err != nil {
+			return fmt.Errorf("restore: apply ownership for %s: %w", root.Name, err)
+		}
+	}
+	return nil
 }
 
 func restoreFiles(ctx context.Context, manifest Manifest, defMap map[string]rootDef, filePlans []restoreFilePlan) error {

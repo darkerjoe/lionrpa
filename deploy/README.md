@@ -60,7 +60,7 @@ cd C:\ws-lionrpa
 .\deploy\build.ps1 -Out C:\temp\lionrpa-dist -WorkflowsRoot C:\ws-lionrpa-workflows
 ```
 
-`build.sh` 使用 `GOWORK=off`，不把本地 module 路径带入生产构建。
+`build.sh` 使用 `GOWORK=off`，不把本地 module 路径带入生产构建；默认 `CGO_ENABLED=0`，Chrome 作为外部进程运行。跨平台构建时仍可显式覆盖 `GOOS` / `GOARCH`。
 
 ## 3. 配置
 
@@ -273,6 +273,8 @@ systemctl start lionrpa-dataset-api wechat-account-api wechat-task-worker xiaoho
 ```
 
 备份与恢复细节见 docs 仓库的 `backup-restore.md`。备份可能包含 Cookie，必须写入加密存储。
+
+恢复由 root 执行时，会按 manifest 中记录的 UID/GID 递归恢复文件所有权；跨主机恢复时需保证目标系统的服务用户 UID/GID 与备份来源一致，否则应手工修正所有权后再启动服务。
 
 ## 10. 用户级隔离与浏览器运行边界
 
