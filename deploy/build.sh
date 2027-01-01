@@ -34,7 +34,8 @@ for name in \
   lionrpa-dataset-backfill \
   lionrpa-status \
   lionrpa-backup \
-  lionrpa-restore; do
+  lionrpa-restore \
+  lionrpa-media-archive; do
   go build -trimpath -o "$OUT/bin/$name" "./cmd/$name"
 done
 

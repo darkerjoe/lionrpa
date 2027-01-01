@@ -16,6 +16,7 @@ dist/
     lionrpa-status
     lionrpa-backup
     lionrpa-restore
+    lionrpa-media-archive
     wechat-account-api
     wechat-account-admin
     wechat-account-keeper
@@ -28,6 +29,7 @@ dist/
     xiaohongshu.example.json
   env/lionrpa.env.example
   systemd/*.service
+  systemd/lionrpa-media-archive.timer
   nginx/lionrpa.conf
   logrotate/lionrpa
   CORE_VERSION
@@ -132,7 +134,7 @@ install -o root -g lionrpa -m 0640 /tmp/lionrpa-dist/config/wechat.example.json 
 install -o root -g lionrpa -m 0640 /tmp/lionrpa-dist/config/xiaohongshu.example.json /etc/lionrpa/xiaohongshu.json
 install -o root -g root -m 0600 /tmp/lionrpa-dist/env/lionrpa.env.example /etc/lionrpa/lionrpa.env
 
-install -o root -g root -m 0644 /tmp/lionrpa-dist/systemd/*.service /etc/systemd/system/
+install -o root -g root -m 0644 /tmp/lionrpa-dist/systemd/*.service /tmp/lionrpa-dist/systemd/*.timer /etc/systemd/system/
 cp /tmp/lionrpa-dist/nginx/lionrpa.conf /etc/nginx/conf.d/lionrpa.conf
 cp /tmp/lionrpa-dist/logrotate/lionrpa /etc/logrotate.d/lionrpa
 
@@ -161,6 +163,7 @@ systemctl enable --now wechat-account-api
 systemctl enable --now wechat-task-worker
 systemctl enable --now xiaohongshu-task-worker
 systemctl enable --now wechat-account-keeper
+systemctl enable --now lionrpa-media-archive.timer
 ```
 
 检查：
@@ -242,7 +245,39 @@ logrotate -d /etc/logrotate.d/lionrpa
 
 账号完成登录、Worker 启动加载账号后，任务才能执行。账号新增或切换可能需要重启对应 Worker（见任务 Worker 文档）。
 
-## 9. 备份、升级与回滚
+## 9. 媒体归档
+
+`lionrpa-media-archive` 扫描 canonical 数据集中的封面、头像、图片和媒体 URL，内容寻址写入：
+
+```text
+/var/lib/lionrpa/datasets/.media/objects/<sha256>.<ext>
+/var/lib/lionrpa/datasets/.media/manifest.json
+```
+
+归档不修改 `lionrpa.collection/v1` 数据本身；它把临时 CDN URL 变成可保留的本地媒体证据。定时任务：
+
+```text
+lionrpa-media-archive.timer
+每天 03:30 + 随机延迟，Persistent=true
+```
+
+手工执行：
+
+```bash
+sudo -u lionrpa /opt/lionrpa/bin/lionrpa-media-archive \
+  -rpa-config /etc/lionrpa/rpa.json
+```
+
+首次或刷新：
+
+```bash
+sudo -u lionrpa /opt/lionrpa/bin/lionrpa-media-archive \
+  -rpa-config /etc/lionrpa/rpa.json -refresh
+```
+
+归档失败时命令退出非 0，systemd 会记录失败；成功的对象和 manifest 仍保留。媒体是受控证据，不内置加密，必须纳入加密备份。
+
+## 10. 备份、升级与回滚
 
 升级前必须先离线备份：
 
@@ -276,7 +311,7 @@ systemctl start lionrpa-dataset-api wechat-account-api wechat-task-worker xiaoho
 
 恢复由 root 执行时，会按 manifest 中记录的 UID/GID 递归恢复文件所有权；跨主机恢复时需保证目标系统的服务用户 UID/GID 与备份来源一致，否则应手工修正所有权后再启动服务。
 
-## 10. 用户级隔离与浏览器运行边界
+## 11. 用户级隔离与浏览器运行边界
 
 LionRPA 只做 consumer 级服务认证：
 
@@ -300,7 +335,7 @@ API 只监听 127.0.0.1，由 nginx TLS 终止外部访问
 
 如果目标内核不允许 Chrome sandbox，不得静默改为 `no_sandbox=true`；必须先记录风险评审、限制宿主访问并接受降级后的安全边界。当前部署包不会自动修改该配置。
 
-## 11. 运行风险与限制
+## 12. 运行风险与限制
 
 ```text
 单机文件存储，不是高可用架构

@@ -1,0 +1,12 @@
+[Unit]
+Description=LionRPA media archive
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=lionrpa
+Group=lionrpa
+UMask=0077
+ExecStart=/opt/lionrpa/bin/lionrpa-media-archive -rpa-config /etc/lionrpa/rpa.json
+TimeoutStartSec=30m

@@ -106,6 +106,7 @@ func TestProjectWechatCommentsKeepMissingValuesNull(t *testing.T) {
 	  "profile":{"name":"芯造新能源","finder_id":"finder-1"},
 	  "items":[{
 	    "platform_id":"video-1","metrics":{"views":"1","likes":"0","comments":"1","shares":"0","favorites":"0"},
+	    "comments_truncated":true,
 	    "comments":[{"commentId":"c1","commentContent":"只有正文"}]
 	  }]
 	}`)
@@ -117,7 +118,7 @@ func TestProjectWechatCommentsKeepMissingValuesNull(t *testing.T) {
 		t.Fatalf("datasets = %d", len(env.Datasets))
 	}
 	comments := env.Datasets[1]
-	if comments.Coverage.Complete {
+	if comments.Coverage.Complete || !comments.Coverage.Truncated {
 		t.Fatalf("coverage = %#v", comments.Coverage)
 	}
 	if comments.Coverage.Total == nil || *comments.Coverage.Total != 1 {

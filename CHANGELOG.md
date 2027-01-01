@@ -1,5 +1,18 @@
 # 变更记录
 
+## 0.22.0 - 2027-01-02
+
+- 新增媒体归档命令 `lionrpa-media-archive` / `ops/mediaarchive`：
+  - 扫描 canonical 数据的封面、头像、图片和媒体 URL；
+  - 内容寻址写入 `<datasets.store_root>/.media/objects/<sha256>.<ext>`；
+  - 写 `.media/manifest.json`，记录 SHA-256、大小、类型、引用和失败；
+  - 默认阻止 loopback/私有/链路本地/CGNAT 地址，限制单文件大小并拒绝 HTML；
+  - WeChat 全 datasets 实数据归档 170 个对象、约 70MB、失败 0；
+  - 生产部署包新增 `lionrpa-media-archive.service` + `.timer`（每天 03:30 + jitter）。
+- `wechat.comment` 投影支持 workflow 的 `comments_truncated`，coverage 不再只依赖 metrics 与 returned 的比较；
+- 构建脚本新增 media archive 二进制（11 → 12 个）。
+- 全量 core 测试通过。
+
 ## 0.21.0 - 2027-01-01
 
 - 新增 canonical 数据集 `wechat.comment`：

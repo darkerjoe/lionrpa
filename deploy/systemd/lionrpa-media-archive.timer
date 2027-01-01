@@ -1,0 +1,11 @@
+[Unit]
+Description=Run LionRPA media archive daily
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=30m
+Persistent=true
+Unit=lionrpa-media-archive.service
+
+[Install]
+WantedBy=timers.target

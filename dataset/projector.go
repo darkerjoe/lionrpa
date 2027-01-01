@@ -142,16 +142,17 @@ type wechatVideoOutput struct {
 		FinderID string `json:"finder_id"`
 	} `json:"profile"`
 	Items []struct {
-		PlatformID  string            `json:"platform_id"`
-		Title       string            `json:"title"`
-		ShortTitle  string            `json:"short_title"`
-		Description string            `json:"description"`
-		Status      string            `json:"status"`
-		PublishedAt string            `json:"published_at"`
-		URL         string            `json:"url"`
-		CoverURL    string            `json:"cover_url"`
-		Metrics     map[string]string `json:"metrics"`
-		Comments    []map[string]any  `json:"comments"`
+		PlatformID        string            `json:"platform_id"`
+		Title             string            `json:"title"`
+		ShortTitle        string            `json:"short_title"`
+		Description       string            `json:"description"`
+		Status            string            `json:"status"`
+		PublishedAt       string            `json:"published_at"`
+		URL               string            `json:"url"`
+		CoverURL          string            `json:"cover_url"`
+		Metrics           map[string]string `json:"metrics"`
+		Comments          []map[string]any  `json:"comments"`
+		CommentsTruncated bool              `json:"comments_truncated"`
 	} `json:"items"`
 }
 

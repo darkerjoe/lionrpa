@@ -12,6 +12,7 @@ func projectWechatCommentDataset(out wechatVideoOutput, defs map[string]Definiti
 	items := make([]map[string]any, 0)
 	totalKnown := true
 	total := 0
+	truncated := out.Truncated
 	for _, video := range out.Items {
 		if strings.TrimSpace(video.PlatformID) == "" {
 			totalKnown = false
@@ -23,6 +24,9 @@ func projectWechatCommentDataset(out wechatVideoOutput, defs map[string]Definiti
 			sourceURL = out.SourceURL
 		}
 		collectWechatComments(video.Comments, videoID, sourceURL, "", &items)
+		if video.CommentsTruncated {
+			truncated = true
+		}
 		metric := ParseCount(video.Metrics["comments"])
 		if metric.Value == nil {
 			totalKnown = false
@@ -30,7 +34,6 @@ func projectWechatCommentDataset(out wechatVideoOutput, defs map[string]Definiti
 		}
 		total += int(*metric.Value)
 	}
-	truncated := out.Truncated
 	var totalPtr *int
 	if totalKnown {
 		totalPtr = intPtr(total)

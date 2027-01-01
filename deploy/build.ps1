@@ -33,7 +33,7 @@ function Invoke-BuildCommand {
 
 New-Item -ItemType Directory -Force -Path (Join-Path $OutAbs "bin"), (Join-Path $OutAbs "config") | Out-Null
 
-foreach ($name in @("lionrpa-dataset-api", "lionrpa-dataset-backfill", "lionrpa-status", "lionrpa-backup", "lionrpa-restore")) {
+foreach ($name in @("lionrpa-dataset-api", "lionrpa-dataset-backfill", "lionrpa-status", "lionrpa-backup", "lionrpa-restore", "lionrpa-media-archive")) {
     Invoke-BuildCommand -Directory $RepoRoot -Name $name
 }
 foreach ($name in @("wechat-account-api", "wechat-account-admin", "wechat-account-keeper", "wechat-task-enqueue", "wechat-task-worker")) {
