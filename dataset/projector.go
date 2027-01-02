@@ -140,6 +140,7 @@ type wechatVideoOutput struct {
 	Profile    *struct {
 		Name       string `json:"name"`
 		FinderID   string `json:"finder_id"`
+		AvatarURL  string `json:"avatar_url"`
 		VideoCount *int   `json:"video_count"`
 		Followers  *int   `json:"followers"`
 	} `json:"profile"`
@@ -176,9 +177,9 @@ func ProjectWorkflow(workflow string, input, output json.RawMessage) (Envelope, 
 	case "xiaohongshu.notes.comments":
 		env, err = projectXHSComments(output, env, defs)
 	case "wechat.videos.crawl":
-		env, err = projectWechatVideos(output, env, defs, "wechat.videos.crawl", "0.8.0")
+		env, err = projectWechatVideos(output, env, defs, "wechat.videos.crawl", "0.9.0")
 	case "wechat.creators.crawl":
-		env, err = projectWechatVideos(output, env, defs, "wechat.creators.crawl", "0.1.0")
+		env, err = projectWechatVideos(output, env, defs, "wechat.creators.crawl", "0.2.0")
 	case "wechat.leaders.crawl":
 		env, err = projectWechatLeaders(output, env, defs)
 	case "wechat.leader_products.crawl":
@@ -391,7 +392,7 @@ func projectWechatVideos(raw json.RawMessage, env Envelope, defs map[string]Defi
 	env.Source.SourceURL = out.SourceURL
 	var author any
 	if out.Profile != nil {
-		author = map[string]any{"id": out.Profile.FinderID, "name": out.Profile.Name, "avatar_url": nil}
+		author = map[string]any{"id": out.Profile.FinderID, "name": out.Profile.Name, "avatar_url": nullableString(out.Profile.AvatarURL)}
 	}
 	items := make([]map[string]any, 0, len(out.Items))
 	for _, item := range out.Items {
@@ -420,7 +421,7 @@ func projectWechatVideos(raw json.RawMessage, env Envelope, defs map[string]Defi
 			"platform":    "wechat",
 			"entity":      "creator",
 			"name":        out.Profile.Name,
-			"avatar_url":  nil,
+			"avatar_url":  nullableString(out.Profile.AvatarURL),
 			"bio":         nil,
 			"followers":   profileMetric(out.Profile.Followers),
 			"video_count": profileMetric(out.Profile.VideoCount),
@@ -429,6 +430,13 @@ func projectWechatVideos(raw json.RawMessage, env Envelope, defs map[string]Defi
 		env.Datasets = append(env.Datasets, makeDataset(defs[DatasetWechatCreator], []map[string]any{creator}, intPtr(1), false))
 	}
 	return env, nil
+}
+
+func nullableString(value string) any {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return value
 }
 
 func profileMetric(value *int) any {

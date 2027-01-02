@@ -145,21 +145,21 @@ func TestProjectWechatCreatorsCrawl(t *testing.T) {
 	raw := []byte(`{
 	  "captured_at":"2026-12-31T12:03:00Z","source_url":"https://channels.weixin.qq.com/platform",
 	  "truncated":false,"total_count":0,
-	  "profile":{"name":"芯造新能源","finder_id":"finder-1","video_count":3,"followers":712},
+	  "profile":{"name":"芯造新能源","finder_id":"finder-1","avatar_url":"https://example.test/avatar.jpg","video_count":3,"followers":712},
 	  "items":[]
 	}`)
 	env, err := ProjectWorkflow("wechat.creators.crawl", []byte(`{"account_id":"acc-wechat"}`), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env.Source.Workflow != "wechat.creators.crawl" || env.Source.WorkflowVersion != "0.1.0" {
+	if env.Source.Workflow != "wechat.creators.crawl" || env.Source.WorkflowVersion != "0.2.0" {
 		t.Fatalf("source = %#v", env.Source)
 	}
 	if len(env.Datasets) != 3 || env.Datasets[2].Name != DatasetWechatCreator {
 		t.Fatalf("datasets = %#v", env.Datasets)
 	}
 	creator := env.Datasets[2].Items[0]
-	if creator["id"] != "wechat:creator:finder-1" || creator["name"] != "芯造新能源" {
+	if creator["id"] != "wechat:creator:finder-1" || creator["name"] != "芯造新能源" || creator["avatar_url"] != "https://example.test/avatar.jpg" {
 		t.Fatalf("creator = %#v", creator)
 	}
 	if followers := creator["followers"].(map[string]any); followers["value"] != int64(712) || followers["unit"] != "count" {
@@ -171,7 +171,7 @@ func TestProjectWechatVideos(t *testing.T) {
 	raw := []byte(`{
 	  "captured_at":"2026-12-31T12:03:00Z","source_url":"https://channels.weixin.qq.com/platform/post/list",
 	  "truncated":false,"total_count":1,
-	  "profile":{"name":"芯造新能源","finder_id":"finder-1","video_count":3,"followers":712},
+	  "profile":{"name":"芯造新能源","finder_id":"finder-1","avatar_url":"https://example.test/avatar.jpg","video_count":3,"followers":712},
 	  "items":[{
 	    "platform_id":"video-1","title":"标题","short_title":"短标题","description":"描述","status":"published",
 	    "published_at":"2026-12-21T06:08:15+08:00","url":"https://weixin.qq.com/sph/x","cover_url":"https://example.test/cover",
@@ -208,7 +208,7 @@ func TestProjectWechatVideos(t *testing.T) {
 		t.Fatalf("id = %#v", item["id"])
 	}
 	author := item["author"].(map[string]any)
-	if author["id"] != "finder-1" || author["name"] != "芯造新能源" {
+	if author["id"] != "finder-1" || author["name"] != "芯造新能源" || author["avatar_url"] != "https://example.test/avatar.jpg" {
 		t.Fatalf("author = %#v", author)
 	}
 	if !env.Datasets[0].Coverage.Complete {

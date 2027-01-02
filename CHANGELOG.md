@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.24.1 - 2027-01-02
+
+- `wechat.creator` 开始保留视频号资料头像；
+- 视频号视频的 `author.avatar_url` 也使用资料头像；
+- 数据源为视频号助手资料头部的 `.finder-info-container img.avatar`，页面未提供时保持 null；
+- `wechat.videos.crawl` 升级到 0.9.0，`wechat.creators.crawl` 升级到 0.2.0；
+- 测试通过。
+
 ## 0.24.0 - 2027-01-02
 
 - 新增 `wechat.creator` canonical 数据集（schema `1.0.0`）：视频号作者资料、粉丝数和视频数；
