@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.24.0 - 2027-01-02
+
+- 新增 `wechat.creator` canonical 数据集（schema `1.0.0`）：视频号作者资料、粉丝数和视频数；
+- `wechat.videos.crawl` 投影同时输出 `wechat.creator`；
+- 新增 `wechat.creators.crawl` workflow 的投影入口（与视频号 crawl 共享实现）；
+- 该能力是通用平台数据能力，不包含 dayushijie 用户/角色绑定逻辑；
+- 全量 core 测试通过。
+
 ## 0.23.0 - 2027-01-02
 
 - 媒体归档新增访问 API：

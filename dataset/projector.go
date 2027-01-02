@@ -138,8 +138,10 @@ type wechatVideoOutput struct {
 	Truncated  bool      `json:"truncated"`
 	TotalCount int       `json:"total_count"`
 	Profile    *struct {
-		Name     string `json:"name"`
-		FinderID string `json:"finder_id"`
+		Name       string `json:"name"`
+		FinderID   string `json:"finder_id"`
+		VideoCount *int   `json:"video_count"`
+		Followers  *int   `json:"followers"`
 	} `json:"profile"`
 	Items []struct {
 		PlatformID        string            `json:"platform_id"`
@@ -174,7 +176,9 @@ func ProjectWorkflow(workflow string, input, output json.RawMessage) (Envelope, 
 	case "xiaohongshu.notes.comments":
 		env, err = projectXHSComments(output, env, defs)
 	case "wechat.videos.crawl":
-		env, err = projectWechatVideos(output, env, defs)
+		env, err = projectWechatVideos(output, env, defs, "wechat.videos.crawl", "0.8.0")
+	case "wechat.creators.crawl":
+		env, err = projectWechatVideos(output, env, defs, "wechat.creators.crawl", "0.1.0")
 	case "wechat.leaders.crawl":
 		env, err = projectWechatLeaders(output, env, defs)
 	case "wechat.leader_products.crawl":
@@ -374,14 +378,14 @@ func projectXHSComments(raw json.RawMessage, env Envelope, defs map[string]Defin
 	return env, nil
 }
 
-func projectWechatVideos(raw json.RawMessage, env Envelope, defs map[string]Definition) (Envelope, error) {
+func projectWechatVideos(raw json.RawMessage, env Envelope, defs map[string]Definition, workflow, workflowVersion string) (Envelope, error) {
 	var out wechatVideoOutput
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return Envelope{}, err
 	}
 	env.CollectedAt = out.CapturedAt
-	env.Source.Workflow = "wechat.videos.crawl"
-	env.Source.WorkflowVersion = "0.7.0"
+	env.Source.Workflow = workflow
+	env.Source.WorkflowVersion = workflowVersion
 	env.Source.Platform = "wechat"
 	env.Source.Mode = "creator_manage"
 	env.Source.SourceURL = out.SourceURL
@@ -409,7 +413,29 @@ func projectWechatVideos(raw json.RawMessage, env Envelope, defs map[string]Defi
 	}
 	env.Datasets = append(env.Datasets, makeDataset(defs[DatasetWechatVideo], items, intPtr(out.TotalCount), out.Truncated))
 	env.Datasets = append(env.Datasets, projectWechatCommentDataset(out, defs))
+	if out.Profile != nil && strings.TrimSpace(out.Profile.FinderID) != "" {
+		creator := map[string]any{
+			"id":          CanonicalID("wechat", "creator", out.Profile.FinderID),
+			"platform_id": out.Profile.FinderID,
+			"platform":    "wechat",
+			"entity":      "creator",
+			"name":        out.Profile.Name,
+			"avatar_url":  nil,
+			"bio":         nil,
+			"followers":   profileMetric(out.Profile.Followers),
+			"video_count": profileMetric(out.Profile.VideoCount),
+			"source_url":  out.SourceURL,
+		}
+		env.Datasets = append(env.Datasets, makeDataset(defs[DatasetWechatCreator], []map[string]any{creator}, intPtr(1), false))
+	}
 	return env, nil
+}
+
+func profileMetric(value *int) any {
+	if value == nil {
+		return nil
+	}
+	return MetricMap(fmt.Sprintf("%d", *value))
 }
 
 func makeDataset(def Definition, items []map[string]any, total *int, truncated bool) Dataset {

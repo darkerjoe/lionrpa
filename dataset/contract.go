@@ -25,6 +25,8 @@ const (
 	DatasetXiaohongshuNote = "xiaohongshu.note"
 	// DatasetXiaohongshuComment is a normalized Xiaohongshu comment or reply.
 	DatasetXiaohongshuComment = "xiaohongshu.comment"
+	// DatasetWechatCreator is a normalized WeChat Channels creator profile.
+	DatasetWechatCreator = "wechat.creator"
 	// DatasetWechatVideo is a normalized WeChat Channels video.
 	DatasetWechatVideo = "wechat.video"
 	// DatasetWechatComment is a normalized WeChat Channels comment or reply.
@@ -98,6 +100,7 @@ func DefinitionsV1() map[string]Definition {
 	return map[string]Definition{
 		DatasetXiaohongshuNote:     noteDefinition(),
 		DatasetXiaohongshuComment:  commentDefinition(),
+		DatasetWechatCreator:       wechatCreatorDefinition(),
 		DatasetWechatVideo:         wechatVideoDefinition(),
 		DatasetWechatComment:       wechatCommentDefinition(),
 		DatasetWechatLeader:        wechatLeaderDefinition(),
